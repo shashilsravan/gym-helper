@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   const KEY = "gymdiary_v1";
-  const SCHEDULE_VERSION = 2;
+  const SCHEDULE_VERSION = 3;
   const $ = (s, r = document) => r.querySelector(s);
 
   /* ---------- inline SVG icons (no emojis) ---------- */
@@ -92,7 +92,7 @@
     let changed = false;
     for (const [date, log] of Object.entries(state.logs)) {
       // Old set IDs point to positions in the old plan. Upgrade only empty workout logs.
-      if (!log.scheduleVersion && !hasWorkoutEntries(log)) {
+      if ((log.scheduleVersion || 1) < SCHEDULE_VERSION && !hasWorkoutEntries(log)) {
         useCurrentSchedule(log, date, date === todayKey() ? curGoal() : log.goal || curGoal());
         changed = true;
       }
@@ -109,7 +109,8 @@
   function curGoal() { return (state.profile && state.profile.goal) || "athletic"; }
   function tmpl(g) { return window.TEMPLATES[g] || window.TEMPLATES.athletic; }
   function schedFor(log) {
-    if (log && !log.scheduleVersion) return window.LEGACY_SCHEDULES[log.goal] || window.LEGACY_SCHEDULES.athletic;
+    if (log && (log.scheduleVersion || 1) === 1) return window.LEGACY_SCHEDULES[log.goal] || window.LEGACY_SCHEDULES.athletic;
+    if (log?.scheduleVersion === 2) return (window.TEMPLATES_V2[log.goal] || window.TEMPLATES_V2.athletic).schedule;
     return tmpl(log?.goal || curGoal()).schedule;
   }
   function plannedMinutes(day) {
@@ -398,7 +399,7 @@
     return `<div class="onb">
       <div class="onb-mark">${svg(ICONS.today)}</div>
       <h1 class="onb-title">Welcome to Gym&nbsp;Diary</h1>
-      <p class="onb-sub">Choose a routine with workouts up to 60 minutes. Set your own nutrition targets in Plan.</p>
+      <p class="onb-sub">Choose a routine with workouts up to 70 minutes. Set your own nutrition targets in Plan.</p>
       <div class="goal-grid">${cards}</div>
       <div class="onb-fields">
         <label class="onb-field"><span>Height</span><div class="onb-inp"><input id="onbHeight" type="number" inputmode="numeric" min="1" placeholder="Optional" value="${onbH}" oninput="GD.onb('h',this.value)"><i>cm</i></div></label>
@@ -438,7 +439,7 @@
         <select aria-label="Choose workout split" onchange="GD.pickDay(this.value)">${opts}</select>
         <span class="splitselect-chev">${svg(ICONS.chevD)}</span>
       </div>
-      ${!log.scheduleVersion || log.goal !== curGoal() ? `<p class="muted small saved-workout-note">${date === todayKey() ? "Today keeps your saved workout. Your updated plan applies to new workout days." : "Showing the routine saved for this day."}</p>` : ""}
+      ${log.scheduleVersion !== SCHEDULE_VERSION || log.goal !== curGoal() ? `<p class="muted small saved-workout-note">${date === todayKey() ? "Today keeps your saved workout. Your updated plan applies to new workout days." : "Showing the routine saved for this day."}</p>` : ""}
       <div id="daySummary" class="day-summary" aria-live="polite">${daySummary(date, log, bodyWeight)}</div>
     </div>`;
 
@@ -537,7 +538,8 @@
     const pct = Math.round(st.ratio * 100);
     const focusTitle = day.focus.replace(/^.*?—\s*/, "").replace(/\s*,\s*/g, " · ");
     const pills = [];
-    if (st.mainTotal > 0) pills.push(`${st.mainTotal} ${st.mainTotal === 1 ? "exercise" : "exercises"}`);
+    const liftingItems = st.mainTotal + day.sections.filter(s => s.kind === "core").reduce((count, s) => count + s.items.length, 0);
+    if (liftingItems > 0) pills.push(`${liftingItems} ${liftingItems === 1 ? "exercise" : "exercises"}`);
     const minutes = plannedMinutes(day);
     if (minutes) pills.unshift(`${minutes} min planned`);
     else {
@@ -804,6 +806,7 @@
   /* ---------- PLAN ---------- */
   function viewPlan() {
     const TP = tmpl(curGoal());
+    const maxMinutes = Math.max(...Object.values(TP.schedule).map(plannedMinutes));
     let html = `<div class="hero" style="--cat:var(--purple)">
       <div class="hero-top">
         <div class="hero-l">
@@ -838,7 +841,7 @@
       ${weightTrendHTML()}
     </div>`;
 
-    html += `<div class="section-h"><h2>Weekly schedule</h2><span class="meta">60 min max</span></div>
+    html += `<div class="section-h"><h2>Weekly schedule</h2><span class="meta">${maxMinutes} min max</span></div>
       <div class="card week-card">
         <ol class="week-list">${Object.values(TP.schedule).map(day => `<li>
           <span class="week-day">${day.label.slice(0, 3)}</span>
