@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   const KEY = "gymdiary_v1";
-  const SCHEDULE_VERSION = 4;
+  const scheduleVersionFor = goal => goal === "athletic" ? 5 : 4;
   const $ = (s, r = document) => r.querySelector(s);
 
   /* ---------- inline SVG icons (no emojis) ---------- */
@@ -91,7 +91,7 @@
     }
     let changed = false;
     for (const [date, log] of Object.entries(state.logs)) {
-      if ((log.scheduleVersion || 1) >= SCHEDULE_VERSION) continue;
+      if ((log.scheduleVersion || 1) >= scheduleVersionFor(log.goal || "athletic")) continue;
       const isToday = date === todayKey();
       const hasCurrentPlan = log.savedWorkouts?.some(workout => isCurrentWorkout(workout));
       if (isToday && !hasCurrentPlan) {
@@ -117,6 +117,7 @@
     if (log && (log.scheduleVersion || 1) === 1) return window.LEGACY_SCHEDULES[log.goal] || window.LEGACY_SCHEDULES.athletic;
     if (log?.scheduleVersion === 2) return (window.TEMPLATES_V2[log.goal] || window.TEMPLATES_V2.athletic).schedule;
     if (log?.scheduleVersion === 3) return (window.TEMPLATES_V3[log.goal] || window.TEMPLATES_V3.athletic).schedule;
+    if (log?.scheduleVersion === 4) return (window.TEMPLATES_V4[log.goal] || window.TEMPLATES_V4.athletic).schedule;
     return tmpl(log?.goal || curGoal()).schedule;
   }
   function plannedMinutes(day) {
@@ -167,7 +168,7 @@
   /* ---------- log helpers ---------- */
   function useCurrentSchedule(log, date, goal) {
     log.goal = goal;
-    log.scheduleVersion = SCHEDULE_VERSION;
+    log.scheduleVersion = scheduleVersionFor(goal);
     log.dayKey = WEEKDAY_DEFAULT[parseKey(date).getDay()];
     log.progress = {};
   }
@@ -180,7 +181,7 @@
     );
   }
   function isCurrentWorkout(workout) {
-    return workout.scheduleVersion === SCHEDULE_VERSION && workout.goal === curGoal();
+    return workout.scheduleVersion === scheduleVersionFor(workout.goal) && workout.goal === curGoal();
   }
   function workoutsFor(log) {
     return [log, ...(log.savedWorkouts || [])];

@@ -1,6 +1,20 @@
 // Auto-generated from ExerciseGymGifsDB (public domain GIFs + instructions)
 // jsDelivr CDN. Exercises not found here fall back to a 'add your own link' placeholder.
 window.EXERCISE_META = {
+ "Glute bridge": {
+  "howto": [
+   "Lie on your back with your knees bent and feet flat under your knees.",
+   "Press through your feet and squeeze your glutes to lift your hips.",
+   "Pause briefly, then lower slowly. Keep your ribs down and avoid arching your back."
+  ]
+ },
+ "Dumbbell farmer carry": {
+  "howto": [
+   "Pick up a dumbbell in each hand and stand tall with your shoulders relaxed.",
+   "Walk with short, controlled steps through a clear area without leaning to either side.",
+   "If space is tight, stand still and hold the weights. Set them down under control."
+  ]
+ },
  "Incline push-up": {
   "howto": [
    "Place your hands on a stable bench or wall and step back.",
