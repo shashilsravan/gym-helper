@@ -1,6 +1,27 @@
 // Auto-generated from ExerciseGymGifsDB (public domain GIFs + instructions)
 // jsDelivr CDN. Exercises not found here fall back to a 'add your own link' placeholder.
 window.EXERCISE_META = {
+ "Incline push-up": {
+  "howto": [
+   "Place your hands on a stable bench or wall and step back.",
+   "Keep your ribs and hips aligned as you bend your elbows and lower your chest.",
+   "Press back up with your body in one line."
+  ]
+ },
+ "Dead bug": {
+  "howto": [
+   "Lie on your back with your knees above your hips and your arms pointing up.",
+   "Exhale as you lower one arm and the opposite leg toward the floor.",
+   "Return to the start before switching sides. Keep your lower back steady."
+  ]
+ },
+ "Bird dog": {
+  "howto": [
+   "Start on your hands and knees with your shoulders over your hands.",
+   "Reach an arm forward and the opposite leg back without twisting your hips.",
+   "Pause briefly, then return to the start and switch sides."
+  ]
+ },
  "Goblet squat": {
   "howto": [
    "Hold a dumbbell close to your chest with both hands.",

@@ -454,6 +454,7 @@ body.onboarding{padding-bottom:0}
 .energy-slot:empty{display:none}
 .ex-foot{flex-wrap:wrap}
 .set-columns,.setrow{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;text-align:center}
+.bodyweight :is(.set-columns,.setrow){grid-template-columns:24px minmax(0,1fr) 44px}
 .set-columns{color:var(--label2);font-size:11px;font-weight:600;margin-bottom:6px}
 .setw,.setr{width:100%}
 .setdone{width:44px;height:44px}
@@ -490,7 +491,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,.datefield:focus-w
 }
 
 /* ---------- Weekly workout plan ---------- */
-.saved-workout-note{margin:0 4px 12px;line-height:1.45}
+.workout-switch{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px;margin:-4px 4px 8px;color:var(--label2);font-size:13px}
 .week-card{padding:4px 16px}
 .week-list{list-style:none;margin:0;padding:0}
 .week-list li{display:grid;grid-template-columns:42px 1fr auto;align-items:baseline;gap:8px;padding:12px 0}

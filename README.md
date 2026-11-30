@@ -9,7 +9,7 @@ A mobile-first workout and nutrition diary. It runs as a static site without acc
 
 ## Workout schedules
 
-Athletic / Lean Muscle, Fat Loss, and Muscle Gain allot 70 minutes to each workout, including warm-up, rests, and cool-down. Athletic / Lean Muscle has four lifting days, direct ab work on three days, and one full cardio session plus a shorter cardio block on Friday. Fat Loss pairs strength with steady cardio. Muscle Gain uses four upper/lower lifting sessions. General Fitness retains its shorter sessions. Open **Plan** for the weekly schedule and progression guidance. **Today** shows the time allotted to each block. Earlier workout logs keep their original exercise mapping.
+Athletic / Lean Muscle, Fat Loss, and Muscle Gain allot 70 minutes to each workout, including warm-up, rests, and cool-down. Athletic / Lean Muscle has five strength days, direct ab work on three days, and a Tuesday session that combines two 15-minute cardio stations with a bodyweight circuit and mobility. Fat Loss pairs strength with steady cardio. Muscle Gain uses four upper/lower lifting sessions. General Fitness retains its shorter sessions. Open **Plan** for the weekly schedule and progression guidance. **Today** shows the time allotted to each block. Earlier workout logs keep their original exercise mapping. Use **Use current plan** on a saved workout date to access the latest routine.
 
 Plan design draws on the [ACSM resistance training position stand](https://doi.org/10.1249/MSS.0000000000003897) and [CDC adult activity guidelines](https://www.cdc.gov/physical-activity-basics/guidelines/adults.html).
 

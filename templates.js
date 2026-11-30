@@ -1,139 +1,113 @@
-/* Current workouts. Block lengths include transitions and rest between sets. */
+/* Current workouts. Durations include transitions and rest between sets. */
 (function () {
-  const previous = window.TEMPLATES_V2;
-  const lift = (name, sets, reps, note = "") => ({ name, sets, reps, note });
+  const previous = window.TEMPLATES_V3;
   const timed = (title, kind, minutes, name, met, note) => ({
     title, kind, minutes, items: [{ name, reps: `${minutes} min`, minutes, met, note }]
   });
-  const warmup = (lifting = false) => timed("Warm-up", "warmup", 10,
-    lifting ? "Easy movement and practice sets" : "Easy walk or cycle", 2.8,
-    lifting ? "Start with easy movement, then do light practice sets for the first two lifts." :
-      "Start easy and build the pace gradually.");
-  const cooldown = minutes => timed("Cool-down", "cooldown", minutes,
-    "Slow walk or easy pedaling", 2.3, "Gradually ease your breathing.");
-  const cardio = (minutes, name) => timed("Steady cardio", "cardio", minutes, name, 4.5,
-    "Aim for a pace where you can talk in sentences but singing would be hard.");
-  const mobility = minutes => timed("Mobility", "mobility", minutes,
-    "Ankle, hip, and upper-back mobility", 2.3,
-    "Cycle through ankle rocks, hip rotations, cat-cow, and wall slides. Use a comfortable range and take breaks as needed.");
-  const strength = (minutes, items) => ({ title: "Strength", kind: "main", minutes, items });
-  const abs = (minutes, items) => ({ title: "Abs & core", kind: "core", minutes, items });
-  const session = (focus, ...sections) => ({ focus, sections });
-  const priorLifts = (goal, day) => previous[goal].schedule[day].sections.find(block => block.kind === "main").items;
-  const week = (...days) => Object.fromEntries(days.map((day, index) => {
-    const key = `day${index + 1}`;
-    return [key, { label: previous.athletic.schedule[key].label, ...day }];
-  }));
-  const rest = previous.athletic.schedule.day7;
-  const steadySession = (focus, name) => session(focus, warmup(), cardio(50, name), cooldown(10));
-  const recovery = (walkMinutes, mobilityMinutes) => session("Active recovery",
-    timed("Easy movement", "recovery", walkMinutes, "Easy walk", 2.8, "Keep the pace relaxed."),
-    mobility(mobilityMinutes));
+  const exercise = (name, sets, reps, note) => ({ name, sets, reps, note });
+  const station = (title, name, note) => timed(title, "cardio", 15, name, 4.5, note);
+  const mobility = minutes => timed("Mobility and cool-down", "mobility", minutes, "Hip, ankle, and upper-back mobility", 2.3,
+    "Alternate gentle hip rotations, calf and hip-flexor stretches, and upper-back rotations. Breathe slowly and keep the range comfortable.");
+
+  const bodyweight = [
+    exercise("Split squat", 2, "8 / leg", "Use body weight. Hold a wall for balance and lower only as far as comfortable."),
+    exercise("Incline push-up", 2, "8–12", "Use a stable bench or wall. Choose a height that lets you finish with two or three clean reps left."),
+    exercise("Dead bug", 2, "8 / side", "Breathe out as you lower the opposite arm and leg. Shorten the range if your low back arches."),
+    exercise("Bird dog", 2, "8 / side", "Reach the opposite arm and leg, then return slowly. Keep your hips level.")
+  ];
+
+  function conditioning(day, bodyweightMinutes, mobilityMinutes, secondStation = "Brisk treadmill walk") {
+    return {
+      label: day.label,
+      focus: "Conditioning + bodyweight",
+      sections: [
+        timed("Floor warm-up", "warmup", 8, "March, step, and mobilize", 2.8,
+          "Start with easy marching. Add side steps, arm circles, heel raises, and a few controlled bodyweight squats."),
+        station("Cardio station 1", "Stationary bike", "Ride at a conversational pace. Stop after 15 minutes. If the bike is busy, brisk walk outdoors or do low step-ups."),
+        station("Cardio station 2", secondStation, "Use a different machine for up to 15 minutes. A brisk walk outdoors also works if the machine is busy."),
+        { title: "Bodyweight circuit", kind: "bodyweight", minutes: bodyweightMinutes,
+          items: bodyweight.slice(0, bodyweightMinutes >= 20 ? 4 : 3) },
+        mobility(mobilityMinutes)
+      ]
+    };
+  }
+
+  function floorRecovery(day) {
+    return { ...day, sections: day.sections.map(section => section.title === "Easy movement"
+      ? timed(section.title, "recovery", section.minutes, "Easy walk away from machines", 2.8,
+        "Walk outdoors or in an open area at an easy pace.")
+      : section) };
+  }
+
+  const athleticWeek = previous.athletic.schedule;
+  const friday = {
+    label: athleticWeek.day5.label,
+    focus: "Upper accessories + abs",
+    sections: [
+      athleticWeek.day3.sections[0],
+      { title: "Strength", kind: "main", minutes: 30, items: [
+        exercise("Lateral raises (light dumbbell)", 3, "12–15", "Lift with control and keep two or three clean reps in reserve."),
+        exercise("Reverse flyes (dumbbell)", 3, "12–15", "Use light dumbbells and a soft bend in your elbows."),
+        exercise("Barbell or dumbbell curl", 3, "10–15", "Use dumbbells if available. Keep your torso steady.")
+      ]},
+      { title: "Abs & core", kind: "core", minutes: 20, items: [
+        exercise("Cable woodchops", 3, "10–12 / side", "Rotate with control. Swap to dead bugs if the cable is busy."),
+        exercise("Hanging leg raises or lying leg raises", 2, "8–12", "Use the lying variation if the bar is busy or you can’t avoid swinging."),
+        exercise("Side plank", 2, "20–30s / side", "Keep your hips stacked and shorten the hold if your form changes.")
+      ]},
+      mobility(10)
+    ]
+  };
 
   const athletic = {
-    name: "Athletic / Lean Muscle",
-    icon: "bolt",
-    blurb: "Four lifting days, three direct ab sessions, and cardio on Tuesday and for part of Friday.",
-    progression: "Start with two sets per exercise if this is more lifting than you’re used to. Add reps before adding weight. For abs, add reps or hold time with good form, then increase resistance on cable crunches and woodchops. Direct ab work strengthens your abs. How visible they are also depends on overall body fat.",
-    schedule: week(
-      session("Full-body strength A + abs",
-        warmup(true),
-        strength(43, priorLifts("athletic", "day1").slice(0, 4)),
-        abs(12, [
-          lift("Cable crunch (kneeling)", 3, "10–15", "Curl your ribs toward your hips without pulling with your arms."),
-          lift("Plank hold", 2, "30–40s", "Breathe steadily and stop before your lower back starts to sag.")
-        ]),
-        cooldown(5)),
-      steadySession("Endurance", "Brisk walk, bike, or easy jog"),
-      session("Upper body + abs",
-        warmup(true),
-        strength(40, [
-          lift("Incline dumbbell press", 3, "8–12"),
-          lift("Lat pulldown", 3, "8–12"),
-          lift("Overhead dumbbell press (seated)", 2, "8–10"),
-          lift("Single arm dumbbell row", 2, "10–12 / side")
-        ]),
-        abs(15, [
-          lift("Hanging leg raises or lying leg raises", 3, "8–12", "Start with the lying variation if you can’t avoid swinging."),
-          lift("Side plank", 2, "20–30s / side", "Keep your hips stacked. Use bent knees if needed.")
-        ]),
-        cooldown(5)),
-      session("Lower body + mobility",
-        warmup(true),
-        strength(45, [
-          lift("Leg press (wide stance)", 3, "8–12"),
-          lift("Split squat", 2, "8–10 / leg"),
-          lift("Leg curl (seated or lying)", 3, "10–15"),
-          lift("Calf raises (heavy)", 3, "12–18", "Use a weight you can lower under control.")
-        ]),
-        mobility(10),
-        cooldown(5)),
-      session("Cardio + abs",
-        warmup(),
-        cardio(30, "Stationary bike or incline walk"),
-        abs(15, [
-          lift("Cable woodchops", 3, "10–12 / side", "Rotate with control rather than swinging the cable."),
-          lift("Plank hold", 2, "30–45s")
-        ]),
-        mobility(10),
-        cooldown(5)),
-      session("Full-body strength B",
-        warmup(true),
-        strength(45, [
-          lift("Goblet squat", 2, "8–12"),
-          lift("Dumbbell bench press", 3, "8–12"),
-          lift("Seated cable row", 3, "8–12"),
-          lift("Romanian deadlift", 2, "8–10"),
-          lift("Lateral raises (light dumbbell)", 2, "12–15")
-        ]),
-        mobility(10),
-        cooldown(5)),
-      rest
-    )
+    ...previous.athletic,
+    blurb: "Five strength days, direct ab work three times a week, and one conditioning day with cardio and bodyweight work.",
+    schedule: {
+      ...athleticWeek,
+      day2: conditioning(athleticWeek.day2, 22, 10),
+      day5: friday,
+      day6: {
+        ...athleticWeek.day6,
+        sections: athleticWeek.day6.sections.map(section => section.kind === "main"
+          ? { ...section, items: [...section.items.slice(0, -1), exercise("Calf raises (heavy)", 2, "12–18", "Pause briefly at the top and lower with control.")] }
+          : section)
+      }
+    }
   };
 
-  function fatLossLift(day, focus, finish) {
-    return session(focus, warmup(true), strength(43, priorLifts("weightloss", day)),
-      cardio(12, finish), cooldown(5));
-  }
-
+  const fatLossWeek = previous.weightloss.schedule;
   const weightloss = {
-    name: "Fat Loss",
-    icon: "cut",
-    blurb: "Two full-body lifting days, steady low-impact cardio, and an easy recovery session.",
-    progression: previous.weightloss.progression,
-    schedule: week(
-      fatLossLift("day1", "Full-body strength A", "Brisk walk"),
-      steadySession("Low-impact cardio", "Brisk walk or stationary bike"),
-      recovery(45, 25),
-      fatLossLift("day4", "Full-body strength B", "Brisk walk or cycle"),
-      steadySession("Low-impact cardio", "Brisk walk, bike, or elliptical"),
-      steadySession("Longer cardio", "Brisk walk or stationary bike"),
-      rest
-    )
+    ...previous.weightloss,
+    blurb: "Two full-body lifting days, three conditioning sessions that mix short cardio blocks with bodyweight work, and an easy recovery day.",
+    progression: "Start with one round of the bodyweight circuit and an easy pace on both stations. Once that feels repeatable, complete the second round. Track your waist and lifting performance over several weeks.",
+    schedule: {
+      ...fatLossWeek,
+      day2: conditioning(fatLossWeek.day2, 22, 10),
+      day3: floorRecovery(fatLossWeek.day3),
+      day5: conditioning(fatLossWeek.day5, 22, 10, "Elliptical"),
+      day6: conditioning(fatLossWeek.day6, 22, 10)
+    }
   };
 
-  function muscleGainLift(day) {
-    return session(previous.bulk.schedule[day].focus,
-      warmup(true), strength(55, priorLifts("bulk", day)), cooldown(5));
-  }
-
+  const bulkWeek = previous.bulk.schedule;
   const bulk = {
-    name: "Muscle Gain",
-    icon: "bulk",
-    blurb: "Four upper/lower lifting days with more time for working sets and rest.",
-    progression: previous.bulk.progression,
-    schedule: week(
-      muscleGainLift("day1"),
-      muscleGainLift("day2"),
-      recovery(40, 30),
-      muscleGainLift("day4"),
-      muscleGainLift("day5"),
-      steadySession("Steady cardio", "Brisk walk or stationary bike"),
-      rest
-    )
+    ...previous.bulk,
+    schedule: { ...bulkWeek, day3: floorRecovery(bulkWeek.day3), day6: conditioning(bulkWeek.day6, 22, 10) }
   };
 
-  window.TEMPLATES = { athletic, weightloss, bulk, general: previous.general };
+  const generalWeek = previous.general.schedule;
+  const general = {
+    ...previous.general,
+    progression: "Start at a pace you can repeat comfortably. Aim for two rounds of the bodyweight circuit as your stamina improves. Keep using the same lifts long enough to see your reps improve.",
+    schedule: {
+      ...generalWeek,
+      day2: conditioning(generalWeek.day2, 12, 5),
+      day3: floorRecovery(generalWeek.day3),
+      day5: conditioning(generalWeek.day5, 12, 5),
+      day6: conditioning(generalWeek.day6, 15, 7)
+    }
+  };
+
+  window.TEMPLATES = { athletic, weightloss, bulk, general };
   window.TEMPLATE_ORDER = ["weightloss", "athletic", "bulk", "general"];
 })();
