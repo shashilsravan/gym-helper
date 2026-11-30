@@ -1,73 +1,30 @@
-# 🏋️ Gym Diary
+# Gym Diary
 
-A personal, mobile-first gym + nutrition diary. No accounts, no backend, no build step —
-just static HTML/CSS/JS. Open it, train, log, track your streak.
+A mobile-first workout and nutrition diary. It runs as a static site without accounts, a backend, or a build step.
 
-## What it does
-- **Today** — a date navigator (‹ ›) + a workout-split dropdown, so you can do *Monday's Push on Friday* and log it under any date. Missed a day? Jump back with the arrows / date picker, or tap that day in **History**, and log it retroactively. Each exercise shows sets × reps, a live "sets left" counter, the coaching note, an animated GIF, and a **How to** guide with step-by-step instructions. Logging a set no longer jumps you to the top of the page.
-- **Macros** — log calories / protein / carbs / fats / water and instantly see if you hit the targets (green = on target, amber = under, red = over).
-- **History** — streak 🔥, this-week count, total sessions, and a 14-day log of what you did (Done / Partial / Rest / Missed).
-- **Plan** — daily posture & neck protocol, nutrition targets + sample Indian day, supplements, milestones, warnings, and **data export/import**.
+- **Today** — choose a workout and date, log sets or timed activity, and see workout progress, macro progress, and estimated active calories for the day.
+- **Macros** — log calories, protein, carbs, fat, and water. Each configured target shows progress up to its goal and flags intake above an optional upper limit.
+- **History** — view workout and nutrition progress by day and monthly intake averages.
+- **Plan** — compare the weekly schedule for your goal, see how to progress, set your own daily targets, log body weight, and export or import your data.
 
-## Install on your iPhone (PWA)
-It's a full Progressive Web App. On the deployed (https) URL:
-1. Open it in **Safari**.
-2. Tap **Share → Add to Home Screen**.
-3. Launch it from the icon — it opens full-screen, no browser bar, with the dumbbell app icon.
+## Workout schedules
 
-It also works **offline** after the first load (service worker caches the app shell).
+The four current plans cap each workout at 60 minutes, including warm-up, set rests, and cooldown. Athletic / Lean Muscle pairs full-body lifting with endurance and controlled intervals. Weight Loss combines strength with steady cardio. Muscle Gain adds two more lifting days for higher weekly volume, and General Fitness starts with shorter sessions. Open **Plan** for the weekly schedule and progression guidance. **Today** shows the time allotted to each workout block. Earlier workout logs keep their original exercise mapping.
 
-## Data & storage — does it persist after "Add to Home Screen"?
-**Yes.** Your data lives in the browser's `localStorage` for that site's origin. The home-screen app uses the same origin, so:
-- Data you log **stays** across launches, reboots and app closes.
-- Adding to the home screen does **not** wipe it; deleting the home-screen icon does **not** wipe it either.
+Plan design draws on the [ACSM resistance training position stand](https://doi.org/10.1249/MSS.0000000000003897) and [CDC adult activity guidelines](https://www.cdc.gov/physical-activity-basics/guidelines/adults.html).
 
-Two honest caveats on iOS:
-- iOS may evict storage for web apps you **haven't opened in ~7+ days**. Since you'll use this daily, that won't bite — but it's why the backup below exists.
-- The home-screen app and Safari can keep **separate** storage. Pick one (the home-screen app) and log there consistently.
+## Active calorie estimates
 
-**Backup = your safety net (and the "GitHub single JSON" you asked for):**
-- **Plan → Export backup** downloads one JSON file. Commit it to a GitHub repo (or drop it in Drive).
-- **Plan → Import** restores it on a new phone.
-- Want true live cross-device sync instead of manual export? This can be extended to read/write a **GitHub Gist** with a personal token — ask and I'll wire it.
-
-## Exercise GIFs
-GIFs + instructions come from the public-domain [ExerciseGymGifsDB](https://github.com/JahelCuadrado/ExerciseGymGifsDB) via the free jsDelivr CDN. 38 of the plan's exercises are matched automatically.
-
-A few movements aren't in that dataset and show a **"➕ GIF — tap to add link"** placeholder:
-- Face pull (cable) / Face pull + band pull-apart
-- Cable woodchops
-- Hollow body hold
-- Wall angels
-- Cat-cow
-- plus warm-ups, neck isometrics & cardio (no GIF needed)
-
-Tap the placeholder, paste any GIF/image URL (right-click an exercise GIF online → *Copy image address*), and it's saved on your device. Send me links and I can bake them in permanently.
+The app uses the most recent body weight logged on or before the date of the workout. For lifting, it estimates time from completed reps at three seconds each and uses lifted weight as a rough proxy for effort. For holds and cardio, it uses the duration you log. The model uses broad activity intensities informed by the [Adult Compendium of Physical Activities](https://pacompendium.com/conditioning-exercise/) and excludes resting energy and rest time between sets. It is a rough approximation and does not change food targets. Older logs without set details or durations are excluded from the estimate.
 
 ## Run locally
-```bash
-cd gym
+
+```sh
 python3 -m http.server 4178
-# open http://localhost:4178
 ```
 
-## Deploy free
+Open http://localhost:4178. On an HTTPS deployment, use your browser’s **Add to Home Screen** action to install the app. The service worker caches the app shell for offline use. Exercise GIFs load from [ExerciseGymGifsDB](https://github.com/JahelCuadrado/ExerciseGymGifsDB) through jsDelivr. You can add a GIF link for a movement that lacks one.
 
-### GitHub Pages
-1. Push the `gym/` folder contents to a repo (e.g. files at the repo root).
-2. Repo → **Settings → Pages → Source: Deploy from branch** → `main` / root.
-3. Visit `https://<username>.github.io/<repo>/`. Add to home screen on your phone.
+## Data
 
-### Vercel
-1. Import the repo at [vercel.com/new](https://vercel.com/new).
-2. Framework preset: **Other**. Root directory: `gym` (or repo root if files are there). No build command, output dir = the folder with `index.html`.
-3. Deploy. Done.
-
-> Tip: on iPhone/Android, open the deployed URL and **Add to Home Screen** for a full-screen app feel (the meta tags are already set).
-
-## Files
-- `index.html` — app shell + bottom tab bar
-- `styles.css` — mobile-first dark theme
-- `data.js` — the full PPL plan, nutrition targets, posture/supplements/milestones
-- `exercise-meta.js` — auto-generated GIF + instruction map
-- `app.js` — all logic (state, streak, rendering, macros)
+Logs and settings are stored in the browser for this site. Use **Plan → Backup** before switching devices, browsers, or deployment addresses, or before clearing site data. Import your JSON backup from **Plan → Import**. CSV export is also available.

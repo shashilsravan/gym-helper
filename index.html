@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#000000" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#10151e" />
   <title>Gym Diary</title>
   <script>
     /* apply saved theme before first paint to avoid a flash */
@@ -55,7 +55,7 @@
 
   <main id="view" class="view"></main>
 
-  <nav class="tabbar" id="tabbar">
+  <nav class="tabbar" id="tabbar" aria-label="Main navigation">
     <button class="tab" data-tab="today" aria-label="Today">
       <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6M7 7v10M17 7v10M20 9v6M7 12h10"/></svg></span>
       <span>Today</span>
@@ -75,6 +75,7 @@
   </nav>
 
   <script src="data.js"></script>
+  <script src="legacy-templates.js"></script>
   <script src="templates.js"></script>
   <script src="exercise-meta.js"></script>
   <script src="app.js"></script>

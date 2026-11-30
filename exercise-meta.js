@@ -1,6 +1,41 @@
 // Auto-generated from ExerciseGymGifsDB (public domain GIFs + instructions)
 // jsDelivr CDN. Exercises not found here fall back to a 'add your own link' placeholder.
 window.EXERCISE_META = {
+ "Goblet squat": {
+  "howto": [
+   "Hold a dumbbell close to your chest with both hands.",
+   "Sit down between your hips as far as you can while keeping your feet planted.",
+   "Push through your whole foot to stand back up."
+  ]
+ },
+ "Dumbbell bench press": {
+  "howto": [
+   "Lie on a flat bench with your feet planted and a dumbbell in each hand.",
+   "Lower the weights with control, keeping your elbows at a comfortable angle.",
+   "Press the dumbbells up and finish with your wrists stacked over your elbows."
+  ]
+ },
+ "Split squat": {
+  "howto": [
+   "Stand with one foot forward and the other behind you. Use a rack for balance if needed.",
+   "Bend both knees and lower straight down through a comfortable range.",
+   "Drive through your front foot to stand up. Repeat on the other side."
+  ]
+ },
+ "Lat pulldown": {
+  "howto": [
+   "Set the thigh pad and take a comfortable grip on the bar.",
+   "Pull your elbows down and bring the bar toward your upper chest.",
+   "Let the bar rise under control without swinging your torso."
+  ]
+ },
+ "Side plank": {
+  "howto": [
+   "Lie on your side with your elbow under your shoulder. Bend your knees for an easier version.",
+   "Lift your hips and keep your shoulders and hips stacked as you breathe.",
+   "Lower with control and repeat on the other side."
+  ]
+ },
  "Flat barbell / dumbbell bench press": {
   "gif": "https://cdn.jsdelivr.net/gh/JahelCuadrado/ExerciseGymGifsDB@v1.1.0/pectorals/barbell-bench-press.gif",
   "howto": [

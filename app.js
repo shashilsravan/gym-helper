@@ -1,9 +1,10 @@
 /* ===========================================================
-   Personal Gym Diary — vanilla JS, localStorage, zero build.
+   Gym Diary — vanilla JS, localStorage, zero build.
    =========================================================== */
 (function () {
   "use strict";
   const KEY = "gymdiary_v1";
+  const SCHEDULE_VERSION = 2;
   const $ = (s, r = document) => r.querySelector(s);
 
   /* ---------- inline SVG icons (no emojis) ---------- */
@@ -12,11 +13,7 @@
   }
   const ICONS = {
     bolt: `<path d="M13 2 5 13h6l-1 9 9-12h-6z"/>`,
-    posture: `<circle cx="12" cy="4.6" r="2"/><path d="M12 6.6v6.4M12 9l-4 2.2M12 9l4 2.2M9 21l3-7.5 3 7.5"/>`,
     nutrition: `<path d="M6 3v5a2 2 0 0 0 2 2 2 2 0 0 0 2-2V3M8 10v11M16.5 3c-1.4 0-2.2 1.9-2.2 4.2s.8 3.6 2.2 3.6M16.5 3v18"/>`,
-    pill: `<rect x="3" y="8.5" width="18" height="7" rx="3.5" transform="rotate(45 12 12)"/><path d="M8.8 8.8l6.4 6.4"/>`,
-    target: `<circle cx="12" cy="12" r="8.2"/><circle cx="12" cy="12" r="4.4"/><circle cx="12" cy="12" r="1" fill="currentColor"/>`,
-    warn: `<path d="M12 3.2 2.6 20h18.8z"/><path d="M12 10v4.2M12 17.2h.01"/>`,
     download: `<path d="M12 3.5v11M7.5 10.5l4.5 4 4.5-4M5 20h14"/>`,
     upload: `<path d="M12 20.5v-11M7.5 13.5l4.5-4 4.5 4M5 4h14"/>`,
     trash: `<path d="M4 6.5h16M9.5 6.5V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v1.5M6.5 6.5 7.5 20a1.5 1.5 0 0 0 1.5 1.4h6a1.5 1.5 0 0 0 1.5-1.4l1-13.5"/>`,
@@ -35,12 +32,10 @@
     trophy: `<path d="M8 4h8v4a4 4 0 0 1-8 0V4z"/><path d="M8 5H5v1a3 3 0 0 0 3 3M16 5h3v1a3 3 0 0 1-3 3M10 13.5h4M9 21h6M12 13.5V21"/>`,
     bell: `<path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10 19a2 2 0 0 0 4 0"/>`,
     droplet: `<path d="M12 3.5c3 4 6 6.5 6 10a6 6 0 0 1-12 0c0-3.5 3-6 6-10z"/>`,
-    timer: `<circle cx="12" cy="13" r="8"/><path d="M12 13V9M9 2h6"/>`,
     download2: `<path d="M12 3.5v11M7.5 10.5l4.5 4 4.5-4M5 20h14"/>`,
     bulk: `<path d="M4 20h16M7 20v-7M12 20V8M17 20v-4"/><path d="M14.5 6.5 17 4l2.5 2.5"/>`,
-    heart: `<path d="M12 20.4S3.6 15.7 3.6 9.9A4.3 4.3 0 0 1 12 8a4.3 4.3 0 0 1 8.4 1.9c0 5.8-8.4 10.5-8.4 10.5z"/>`,
-    camera: `<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3l2-3h6l2 3h3a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="3"/>`,
-    spark: `<path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.3L12 17l-6.2 4.2 2.4-7.3L2 9.4h7.6z"/>`
+    heart: `<path d="M12 20.4S3.6 15.7 3.6 9.9A4.3 4.3 0 0 1 12 8a4.3 4.3 0 0 1 8.4 1.9c0 5.8-8.4 10.5-8.4 10.5z"/>`
+
   };
 
   /* Apple-Fitness double ring for a calendar day (outer = workout, inner = macros) */
@@ -82,36 +77,62 @@
   /* ---------- state ---------- */
   let state = load();
   function load() {
-    try { return JSON.parse(localStorage.getItem(KEY)) || blank(); }
+    try { return Object.assign(blank(), JSON.parse(localStorage.getItem(KEY))); }
     catch (e) { return blank(); }
   }
   function blank() { return { logs: {}, customGifs: {}, targets: {}, weights: {} }; }
   function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
-  if (!state.targets) state.targets = {};
-  if (!state.weights) state.weights = {};
-  if (!state.settings) state.settings = { restSeconds: 90 };
-  if (!state.reminders) state.reminders = { workout: false, macros: false, water: { on: false, every: 2, start: 8, end: 22 }, _last: {} };
-  // existing users (history but no profile) default to Athletic, skip onboarding
-  if (!state.profile && Object.keys(state.logs).length > 0) {
-    state.profile = { goal: "athletic", heightCm: null, startDate: Object.keys(state.logs).sort()[0] };
-    save();
+  function initializeState() {
+    state.targets ||= {};
+    state.weights ||= {};
+    state.reminders ||= { workout: false, macros: false, water: { on: false, every: 2, start: 8, end: 22 }, _last: {} };
+    if (!state.profile && Object.keys(state.logs).length) {
+      state.profile = { goal: "athletic", heightCm: null, startDate: Object.keys(state.logs).sort()[0] };
+    }
+    let changed = false;
+    for (const [date, log] of Object.entries(state.logs)) {
+      // Old set IDs point to positions in the old plan. Upgrade only empty workout logs.
+      if (!log.scheduleVersion && !hasWorkoutEntries(log)) {
+        useCurrentSchedule(log, date, date === todayKey() ? curGoal() : log.goal || curGoal());
+        changed = true;
+      }
+    }
+    if (state.settings && Object.hasOwn(state.settings, "restSeconds")) {
+      delete state.settings.restSeconds;
+      if (Object.keys(state.settings).length === 0) delete state.settings;
+      changed = true;
+    }
+    if (changed) save();
   }
 
   /* ---------- goal / templates ---------- */
   function curGoal() { return (state.profile && state.profile.goal) || "athletic"; }
   function tmpl(g) { return window.TEMPLATES[g] || window.TEMPLATES.athletic; }
-  function activeSched() { return tmpl(curGoal()).schedule; }
-  function schedFor(log) { return tmpl((log && log.goal) || curGoal()).schedule; }
-
-  /* ---------- targets (template defaults, editable per user) ---------- */
-  function defaultTargets() { return tmpl(curGoal()).targets; }
-  function loadTargets() {
-    const def = defaultTargets(), saved = state.targets || {};
-    const out = {};
-    Object.keys(def).forEach(k => { out[k] = Object.assign({}, def[k], saved[k] || {}); });
-    return out;
+  function schedFor(log) {
+    if (log && !log.scheduleVersion) return window.LEGACY_SCHEDULES[log.goal] || window.LEGACY_SCHEDULES.athletic;
+    return tmpl(log?.goal || curGoal()).schedule;
   }
-  let TARGETS = loadTargets();
+  function plannedMinutes(day) {
+    return day.sections.reduce((minutes, section) => minutes + (section.minutes || 0), 0);
+  }
+
+  const NUTRIENTS = {
+    calories: { name: "Calories", unit: "kcal", step: 50 },
+    protein: { name: "Protein", unit: "g", step: 5 },
+    carbs: { name: "Carbs", unit: "g", step: 10 },
+    fats: { name: "Fats", unit: "g", step: 5 },
+    water: { name: "Water", unit: "L", step: 0.25 }
+  };
+  function targetFor(k) {
+    const t = state.targets?.[k] || {};
+    const min = positive(t.min), max = positive(t.max);
+    // A maximum on its own acts as the goal; legacy minimum-only targets still work.
+    return { goal: min || max, max: min && max ? Math.max(min, max) : 0 };
+  }
+  function positive(value) {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }
 
   /* ---------- dates ---------- */
   const pad = n => String(n).padStart(2, "0");
@@ -129,7 +150,7 @@
       ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")
       : pref;
     document.documentElement.setAttribute("data-theme", mode);
-    const tc = mode === "light" ? "#f2f2f7" : "#000000";
+    const tc = mode === "light" ? "#eef2f6" : "#10151e";
     const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", tc);
   }
   matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
@@ -137,15 +158,29 @@
   });
 
   /* ---------- log helpers ---------- */
+  function useCurrentSchedule(log, date, goal) {
+    log.goal = goal;
+    log.scheduleVersion = SCHEDULE_VERSION;
+    log.dayKey = WEEKDAY_DEFAULT[parseKey(date).getDay()];
+    log.progress = {};
+  }
+  function hasWorkoutEntries(log) {
+    return Object.values(log.progress || {}).some(p =>
+      Object.values(p.loads || {}).some(sets => sets.some(set => set?.done || positive(set?.w) || positive(set?.reps))) ||
+      Object.values(p.sets || {}).some(Boolean) ||
+      Object.values(p.done || {}).some(Boolean) ||
+      Object.values(p.minutes || {}).some(Boolean)
+    );
+  }
   function getLog(date) {
     if (!state.logs[date]) {
-      const wd = parseKey(date).getDay();
-      state.logs[date] = { dayKey: WEEKDAY_DEFAULT[wd], goal: curGoal(), progress: {}, nutrition: {} };
+      state.logs[date] = { nutrition: {} };
+      useCurrentSchedule(state.logs[date], date, curGoal());
     }
     const l = state.logs[date];
     if (!l.progress) l.progress = {};
     if (!l.nutrition) l.nutrition = {};
-    if (!l.goal) l.goal = curGoal();
+    if (!l.goal) l.goal = "athletic";
     return l;
   }
   function prog(date) {
@@ -163,17 +198,20 @@
   }
 
   /* ---------- completion / status ---------- */
-  function trackableItems(day) {
+  function trackableItems(day, p) {
     // every item across sections is trackable (sets-based or single toggle)
     const out = [];
     day.sections.forEach((sec, si) =>
-      sec.items.forEach((it, ii) => out.push({ id: si + "-" + ii, sec, it })));
+      sec.items.forEach((it, ii) => {
+        const id = si + "-" + ii;
+        if (!it.archived || setsDone(p, id)) out.push({ id, sec, it });
+      }));
     return out;
   }
   function setsDone(p, id) {
-    const L = p.loads && p.loads[id];
+    const L = p?.loads?.[id];
     if (L) return L.filter(s => s && s.done).length;
-    return (p.sets && p.sets[id]) || 0;   // legacy data
+    return p?.sets?.[id] || 0;   // legacy data
   }
   function loadsFor(p, id, n) {
     if (!p.loads) p.loads = {};
@@ -190,42 +228,18 @@
     if (it.sets) return setsDone(p, id) >= it.sets;
     return !!(p.done && p.done[id]);
   }
-  function parseRepRange(reps) {
-    if (!reps) return 1;
-    const s = String(reps).trim();
-    // time-based: "40s", "30s / side", "25 min" → count as 1 unit per set
-    if (/\d+\s*(s|sec|min)\b/i.test(s)) return 1;
-    // range "8–10" or "8-10" → lower bound
-    const range = s.match(/^(\d+)\s*[–\-]\s*\d+/);
-    if (range) return +range[1];
-    // first number: handles "10", "10/leg", "20 steps"
-    const n = s.match(/(\d+)/);
-    return n ? +n[1] : 1;
+  function isTimedSet(it) {
+    return /^\d+(?:[–-]\d+)?\s*(?:s|sec)\b/i.test(it.reps || "");
   }
   function currentItem(id) {
-    const day = activeSched()[getLog(selectedDate).dayKey];
+    const log = getLog(selectedDate);
+    const day = schedFor(log)[log.dayKey];
     const [si, ii] = id.split("-").map(Number);
     return day && day.sections[si] ? { sec: day.sections[si], it: day.sections[si].items[ii] } : null;
   }
 
   /* ---------- exercise history / suggestions ---------- */
   const e1rm = (w, r) => (+w || 0) * (1 + (+r || 0) / 30);
-  function weekIndexFor(date) {
-    const start = parseKey((state.profile && state.profile.startDate) || todayKey());
-    return Math.max(1, Math.floor((parseKey(date) - start) / (7 * 86400000)) + 1);
-  }
-  function suggestedWeight(name, week) {
-    const f = window.LOAD_FACTORS[name];
-    if (f === undefined) return null;
-    if (f === "bw") return "Bodyweight";
-    const bw = latestWeight();
-    if (!bw) return null;
-    const mod = window.GOAL_MOD[curGoal()] || 1;
-    const base = bw * f * mod * 0.6;                       // beginner starts ~60%
-    const w = base * (1 + 0.025 * (week - 1));            // ~2.5% / week
-    const capped = Math.min(w, base * 1.6);
-    return Math.max(2.5, Math.round(capped / 2.5) * 2.5);
-  }
   function exHistory(name) {
     const out = [];
     Object.keys(state.logs).sort().forEach(date => {
@@ -233,7 +247,7 @@
       if (!day || !day.sections) return;
       const p = log.progress && log.progress[dk]; if (!p || !p.loads) return;
       day.sections.forEach((s, si) => s.items.forEach((it, ii) => {
-        if (it.name !== name) return;
+        if (it.name !== name || isTimedSet(it)) return;
         const L = p.loads[si + "-" + ii]; if (!L) return;
         let top = null, vol = 0;
         L.forEach(set => {
@@ -266,7 +280,7 @@
     const dk = l ? l.dayKey : WEEKDAY_DEFAULT[wd];
     const day = schedFor(l)[dk];
     const p = (l && l.progress && l.progress[dk]) || { sets: {}, done: {} };
-    const items = trackableItems(day);
+    const items = trackableItems(day, p);
     let done = 0, mainDone = 0, mainTotal = 0;
     let setsD = 0, setsT = 0;
     items.forEach(e => {
@@ -286,59 +300,22 @@
     const ratio = setsT ? setsD / setsT : 0;
     let status;
     if (day.rest) status = setsD > 0 ? "rest" : "none";
-    else if (mainDone >= 1 && ratio >= 0.8) status = "done";
+    else if (ratio >= 0.8 && (mainTotal === 0 || mainDone >= 1)) status = "done";
     else if (setsD > 0) status = "part";
     else status = isPast(date) ? "miss" : "none";
     return { dk, day, status, done, total: items.length, ratio, mainDone, mainTotal, setsD, setsT };
   }
   function isPast(date) { return parseKey(date) < parseKey(todayKey()); }
 
-  /* ---------- OpenAI key (stored separately, btoa-encoded so it's not plaintext in localStorage) ---------- */
-  function getOAI() {
-    const raw = localStorage.getItem("gymdiary_oai");
-    if (!raw) return "";
-    try { return atob(raw); } catch { return ""; }
-  }
-  async function callOpenAI(prompt, imageB64) {
-    const key = getOAI();
-    if (!key) throw new Error("no_key");
-    const model = imageB64 ? "gpt-4o" : "gpt-4o-mini";
-    const userContent = imageB64
-      ? [{ type: "text", text: prompt || "What did I eat? Estimate macros." },
-         { type: "image_url", image_url: { url: "data:image/jpeg;base64," + imageB64, detail: "low" } }]
-      : (prompt || "");
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
-      body: JSON.stringify({
-        model, max_tokens: 120, temperature: 0,
-        messages: [
-          { role: "system", content: 'You are a nutrition expert. Estimate macros for the described or pictured food. Respond ONLY with valid JSON: {"calories":number,"protein":number,"carbs":number,"fats":number,"water":number,"description":"brief food name"}. Realistic serving-size estimates. No markdown, no prose.' },
-          { role: "user", content: userContent }
-        ]
-      })
-    });
-    if (!res.ok) {
-      const e = await res.json().catch(() => ({}));
-      throw new Error(e.error?.message || "API error " + res.status);
-    }
-    const data = await res.json();
-    const txt = data.choices[0].message.content.trim();
-    const m = txt.match(/\{[\s\S]*\}/);
-    if (!m) throw new Error("Unexpected response from OpenAI");
-    return JSON.parse(m[0]);
-  }
-
   /* ---------- streak ---------- */
   function computeStreak() {
     let n = 0; const cur = new Date();
     for (let i = 0; i < 400; i++) {
       const k = fmt(cur);
-      const s = dayStatus(k).status;
-      if (s === "done" || s === "part") n++;
-      else if (s === "rest") { /* rest bridges */ }
-      else if (i === 0) { /* today not done yet — don't break */ }
-      else if (cur.getDay() === 0) { /* unlogged Sunday bridges */ }
+      const { day, status } = dayStatus(k);
+      if (status === "done" || status === "part") n++;
+      else if (day.rest) { /* rest days bridge */ }
+      else if (i === 0) { /* today is still in progress */ }
       else break;
       cur.setDate(cur.getDate() - 1);
     }
@@ -354,12 +331,8 @@
   let onbGoal = null;              // goal picked during onboarding
 
   /* ---------- profile / bodyweight ---------- */
-  function earliestLogDate() {
-    const keys = Object.keys(state.logs || {}).sort();
-    return keys[0] || todayKey();
-  }
   function weightEntries() {
-    return Object.keys(state.weights || {}).sort().map(d => ({ date: d, kg: +state.weights[d] }));
+    return Object.keys(state.weights || {}).sort().map(d => ({ date: d, kg: positive(state.weights[d]) })).filter(e => e.kg);
   }
   function latestWeight() {
     const e = weightEntries(); return e.length ? e[e.length - 1].kg : null;
@@ -387,24 +360,19 @@
     $("#streakCount").textContent = computeStreak();
     const resolved = document.documentElement.getAttribute("data-theme");
     const tt = $("#themeToggle"); if (tt) tt.innerHTML = svg(resolved === "dark" ? ICONS.sun : ICONS.moon);
-    document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+    document.querySelectorAll(".tab").forEach(button => {
+      const current = button.dataset.tab === tab;
+      button.classList.toggle("active", current);
+      if (current) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    });
     const v = $("#view");
     if (tab === "today") v.innerHTML = viewToday();
     else if (tab === "macros") v.innerHTML = viewMacros();
     else if (tab === "history") v.innerHTML = viewHistory();
     else v.innerHTML = viewPlan();
-    v.insertAdjacentHTML("beforeend", creditHTML());
     // NOTE: no scroll reset here — in-place updates (logging a set) must keep
     // the user's scroll position. Tab/date changes scroll to top explicitly.
-  }
-  function creditHTML() {
-    return `<footer class="credit">
-      <span class="credit-inner">
-        Forged with
-        <span class="credit-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6M7 7.5v9M17 7.5v9M20 9v6M7.5 12h9"/></svg></span>
-        by <a class="credit-link" href="https://sravancodes.in" target="_blank" rel="noopener noreferrer">Sravan</a>
-      </span>
-    </footer>`;
   }
   function toTop() { window.scrollTo(0, 0); }
 
@@ -430,14 +398,14 @@
     return `<div class="onb">
       <div class="onb-mark">${svg(ICONS.today)}</div>
       <h1 class="onb-title">Welcome to Gym&nbsp;Diary</h1>
-      <p class="onb-sub">Pick your goal — we'll set up your Monday–Saturday routine and daily macro targets. You can change everything later.</p>
+      <p class="onb-sub">Choose a routine with workouts up to 60 minutes. Set your own nutrition targets in Plan.</p>
       <div class="goal-grid">${cards}</div>
       <div class="onb-fields">
-        <label class="onb-field"><span>Height</span><div class="onb-inp"><input id="onbHeight" type="number" inputmode="numeric" placeholder="164" value="${onbH}" oninput="GD.onb('h',this.value)"><i>cm</i></div></label>
-        <label class="onb-field"><span>Weight</span><div class="onb-inp"><input id="onbWeight" type="number" inputmode="decimal" placeholder="69" value="${onbW}" oninput="GD.onb('w',this.value)"><i>kg</i></div></label>
+        <label class="onb-field"><span>Height</span><div class="onb-inp"><input id="onbHeight" type="number" inputmode="numeric" min="1" placeholder="Optional" value="${onbH}" oninput="GD.onb('h',this.value)"><i>cm</i></div></label>
+        <label class="onb-field"><span>Weight</span><div class="onb-inp"><input id="onbWeight" type="number" inputmode="decimal" min="1" placeholder="Optional" value="${onbW}" oninput="GD.onb('w',this.value)"><i>kg</i></div></label>
       </div>
       <button class="onb-start" onclick="GD.finishOnboarding()">Start training →</button>
-      <p class="onb-foot">Everything stays private on your device.</p>
+      <p class="onb-foot">Workout and food logs are saved on this device.</p>
     </div>`;
   }
 
@@ -448,52 +416,110 @@
       <label class="datefield">
         <span class="datefield-main">${DOW[dt.getDay()]}, ${dt.getDate()} ${MONTHS[dt.getMonth()]}</span>
         <span class="datefield-sub">${relDateLabel(date)}${isToday ? "" : " · editing"}</span>
-        <input type="date" value="${date}" max="${todayKey()}" onchange="GD.setDate(this.value)">
+        <input type="date" aria-label="Log date" value="${date}" max="${todayKey()}" onchange="GD.setDate(this.value)">
       </label>
       <button class="datenav" aria-label="Next day"${isToday ? " disabled" : ""} onclick="GD.shiftDate(1)">${svg(ICONS.chevR)}</button>
       ${isToday ? "" : `<button class="today-jump" onclick="GD.gotoToday()">Today</button>`}
     </div>`;
   }
   function viewToday() {
-    const date = selectedDate;
-    const l = getLog(date);
-    const day = activeSched()[l.dayKey];
-    const st = dayStatus(date);
+    const date = selectedDate, log = getLog(date);
+    const schedule = schedFor(log), day = schedule[log.dayKey], p = prog(date);
+    const bodyWeight = bodyWeightFor(date);
 
-    let html = dateBarHTML();
-
-    // workout-split select
-    const opts = Object.keys(activeSched()).map(dk => {
-      const d = activeSched()[dk];
-      return `<option value="${dk}"${dk === l.dayKey ? " selected" : ""}>${d.label} · ${d.rest ? "Full rest" : d.focus}</option>`;
+    const opts = Object.keys(schedule).map(key => {
+      const option = schedule[key];
+      return `<option value="${key}"${key === log.dayKey ? " selected" : ""}>${option.label} · ${option.focus}</option>`;
     }).join("");
-    html += `<div class="splitselect">
-      <span class="splitselect-ic">${svg(ICONS.today)}</span>
-      <select aria-label="Choose workout split" onchange="GD.pickDay(this.value)">${opts}</select>
-      <span class="splitselect-chev">${svg(ICONS.chevD)}</span>
+    let html = dateBarHTML() + `<div class="today-overview">
+      <div id="workoutHero">${heroCard(day, dayStatus(date))}</div>
+      <div class="splitselect">
+        <span class="splitselect-ic">${svg(ICONS.today)}</span>
+        <select aria-label="Choose workout split" onchange="GD.pickDay(this.value)">${opts}</select>
+        <span class="splitselect-chev">${svg(ICONS.chevD)}</span>
+      </div>
+      ${!log.scheduleVersion || log.goal !== curGoal() ? `<p class="muted small saved-workout-note">${date === todayKey() ? "Today keeps your saved workout. Your updated plan applies to new workout days." : "Showing the routine saved for this day."}</p>` : ""}
+      <div id="daySummary" class="day-summary" aria-live="polite">${daySummary(date, log, bodyWeight)}</div>
     </div>`;
 
-    // hero
-    html += heroCard(day, st);
-
-    if (day.priority_note)
-      html += `<div class="priority-banner">${svg(ICONS.bolt, true)}<span>${day.priority_note}</span></div>`;
-
-    const p = prog(date);
-    day.sections.forEach((sec, si) => {
-      html += `<div class="section-h"><h2>${sec.title}</h2>${sec.note ? `<span class="meta">${sec.note}</span>` : ""}</div>`;
-      sec.items.forEach((it, ii) => { html += exCard(sec, si, it, ii, p); });
-    });
-
-    html += `<div style="height:8px"></div>`;
+    const items = trackableItems(day, p);
+    let lastSection;
+    for (const { id, sec, it } of items) {
+      if (sec !== lastSection) {
+        html += `<div class="section-h"><h2>${sec.title}</h2>${sec.minutes || sec.note ? `<span class="meta">${sec.minutes ? sec.minutes + " min" : sec.note}</span>` : ""}</div>`;
+        lastSection = sec;
+      }
+      html += exCard(sec, id, it, p, bodyWeight);
+    }
     return html;
+  }
+
+  function bodyWeightFor(date) {
+    const entries = weightEntries();
+    return entries.filter(e => e.date <= date).pop()?.kg || null;
+  }
+
+  function exerciseEnergy(sec, it, p, id, bodyWeight) {
+    if (!bodyWeight || sec.kind === "rest") return null;
+    if (!it.sets) {
+      const minutes = positive(p.minutes?.[id]);
+      if (!p.done?.[id] || !minutes) return null;
+      const met = it.met ?? (sec.kind === "warmup" ? 3 : /HIIT|run/i.test(sec.title) ? 7 : 4);
+      return (met - 1) * 0.0175 * bodyWeight * minutes;
+    }
+
+    const timed = isTimedSet(it);
+    const perSide = /\/\s*(?:side|leg)|each\s*(?:side|leg)/i.test(it.reps || "");
+    const sides = perSide ? 2 : /each dir/i.test(it.reps || "") ? 4 : 1;
+    let kcal = 0;
+    for (const set of p.loads?.[id] || []) {
+      const amount = positive(set?.reps);
+      if (!set?.done || !amount) continue;
+      const seconds = amount * sides * (timed ? 1 : 3);
+      // Scale a broad activity intensity band using external load as a rough proxy.
+      // Absolute load is not a measure of effort, and rest time is excluded.
+      const loadRatio = Math.min(1, positive(set.w) / bodyWeight);
+      const met = (timed ? 2.8 : sec.kind === "core" ? 3.5 : 4) + 2 * loadRatio;
+      kcal += (met - 1) * 0.0175 * bodyWeight * seconds / 60;
+    }
+    return kcal || null;
+  }
+
+  function daySummary(date, log, bodyWeight) {
+    const schedule = schedFor(log);
+    let energy = 0;
+    for (const [key, progress] of Object.entries(log.progress)) {
+      const day = schedule[key];
+      if (!day) continue;
+      for (const { sec, it, id } of trackableItems(day, progress)) {
+        energy += exerciseEnergy(sec, it, progress, id, bodyWeight) || 0;
+      }
+    }
+    const macros = macroSummary(log.nutrition);
+    return `<section class="card summary-card energy-card">
+      <h2>${svg(ICONS.flame, true)} Active calories</h2>
+      <strong class="summary-number">${kcalLabel(energy || null)}</strong>
+      <p>${!bodyWeight ? "Add body weight to estimate." : energy ? "Est. for this day · excludes rest" : "Log reps or minutes to estimate."}</p>
+      ${!bodyWeight ? `<button class="text-action" onclick="GD.logWeight(true)">Add body weight</button>` : `<button class="text-action" onclick="GD.energyInfo()">How it’s estimated</button>`}
+    </section>
+    <section class="card summary-card nutrition-card">
+      <h2>${svg(ICONS.nutrition)} Macro progress</h2>
+      <strong class="summary-number">${macros.count ? macros.pct + "%" : "—"}</strong>
+      <p>${macros.count ? `${macros.met}/${macros.count} targets met` : "Set your own daily targets."}</p>
+      <button class="text-action" onclick="GD.go('${macros.count ? "macros" : "plan"}')">${macros.count ? "Log intake" : "Set targets"}</button>
+    </section>`;
+  }
+
+  function kcalLabel(kcal) {
+    if (kcal == null) return "—";
+    return kcal < 1 ? "&lt;1 kcal" : `≈${Math.round(kcal)} kcal`;
   }
   function shortFocus(f) {
     if (typeof f !== "string") return "Workout";
     if (/Rest/i.test(f)) return "Rest";
     if (/Push/i.test(f)) return "Push"; if (/Pull/i.test(f)) return "Pull";
     if (/Legs|Lower/i.test(f)) return "Legs"; if (/Upper/i.test(f)) return "Upper";
-    if (/Full\s*Body/i.test(f)) return "Full Body"; if (/Cardio/i.test(f)) return "Cardio";
+    if (/Full[-\s]*Body/i.test(f)) return "Full Body"; if (/Cardio|Endurance|Intervals/i.test(f)) return "Cardio";
     return f.split(/[—+,]/)[0].trim();
   }
   function catColorFor(day) {
@@ -512,187 +538,186 @@
     const focusTitle = day.focus.replace(/^.*?—\s*/, "").replace(/\s*,\s*/g, " · ");
     const pills = [];
     if (st.mainTotal > 0) pills.push(`${st.mainTotal} ${st.mainTotal === 1 ? "exercise" : "exercises"}`);
-    day.sections.forEach(s => { if (s.kind === "core") pills.push("Core"); });
-    day.sections.forEach(s => { if (s.kind === "cardio") pills.push(s.title.replace(/^Cardio\s*—\s*/, "") + (s.note ? " · " + s.note : "")); });
-    day.sections.forEach(s => { if (s.kind === "posture") pills.push("Neck & posture"); });
+    const minutes = plannedMinutes(day);
+    if (minutes) pills.unshift(`${minutes} min planned`);
+    else {
+      day.sections.forEach(s => { if (s.kind === "core") pills.push("Core"); });
+      day.sections.forEach(s => { if (s.kind === "cardio") pills.push(s.title.replace(/^Cardio\s*—\s*/, "") + (s.note ? " · " + s.note : "")); });
+    }
     return `<div class="hero" style="--cat:${catColorFor(day)}">
       <div class="hero-top">
         <div class="hero-l">
-          <div class="hero-day">${day.label} · ${shortFocus(day.focus)}</div>
+          <div class="hero-day">${day.label}</div>
           <h1>${focusTitle}</h1>
         </div>
         ${ringSVG(pct, { size: 66, sw: 7, color: "var(--cat)", center: `<b>${pct}</b><i>%</i>` })}
       </div>
-      <div class="hero-pills">${pills.map(p => `<span class="hpill">${p}</span>`).join("")}<span class="hpill hpill-stat">${st.setsD}/${st.setsT} sets</span></div>
+      <div class="hero-pills">${pills.map(p => `<span class="hpill">${p}</span>`).join("")}<span class="hpill hpill-stat">${st.setsD}/${st.setsT} logged</span></div>
     </div>`;
   }
 
-  function exCard(sec, si, it, ii, p) {
-    const id = si + "-" + ii;
-    const gif = gifFor(it.name);
-    const done = it.sets ? setsDone(p, id) >= it.sets : !!(p.done && p.done[id]);
-    const esc = encodeURIComponent(it.name);
-
-    // thumbnail
-    let thumb;
-    if (gif) {
-      thumb = `<img src="${gif}" alt="" loading="lazy"
-                 onerror="GD.gifErr(this,'${esc}')" onclick="GD.howto('${esc}')">`;
-    } else {
-      thumb = `<div class="addgif" onclick="GD.addGif('${esc}')">${svg(ICONS.plus)}<span>Add GIF</span></div>`;
-    }
-
-    // tags
-    let tags = "";
+  function exerciseTags(it, p, id) {
+    const tags = [];
     if (it.sets) {
-      const remaining = it.sets - setsDone(p, id);
-      tags += `<span class="tag">${it.sets} × ${it.reps || ""}</span>`;
-      tags += `<span class="tag reps">${remaining > 0 ? remaining + " sets left" : "all sets ✓"}</span>`;
+      const remaining = Math.max(0, it.sets - setsDone(p, id));
+      tags.push(`<span class="tag">${it.sets} × ${it.reps || ""}</span>`);
+      tags.push(`<span class="tag reps">${remaining ? remaining + " sets left" : "All sets logged"}</span>`);
+      if (!isTimedSet(it) && isPR(it.name, selectedDate, p, id)) tags.push(`<span class="tag pr">${svg(ICONS.trophy)} PR</span>`);
     } else if (it.reps) {
-      tags += `<span class="tag">${it.reps}</span>`;
+      tags.push(`<span class="tag">${it.reps}</span>`);
     }
-    if (it.priority) tags += `<span class="tag crit">${it.priority}</span>`;
-    if (it.sets && isPR(it.name, selectedDate, p, id)) tags += `<span class="tag pr">${svg(ICONS.trophy)} PR</span>`;
+    return tags.join("");
+  }
 
-    // weight × reps logging (sets-based items only)
+  function energyBadge(sec, it, p, id, bodyWeight) {
+    const kcal = exerciseEnergy(sec, it, p, id, bodyWeight);
+    return kcal == null ? "" : `<span class="exercise-energy" title="Estimated active calories">${kcalLabel(kcal)}</span>`;
+  }
+
+  function exCard(sec, id, it, p, bodyWeight) {
+    const gif = gifFor(it.name);
+    const done = itemDone(p, { it, id });
+    const esc = encodeURIComponent(it.name).replaceAll("'", "%27");
+    const thumb = gif
+      ? `<img src="${escapeAttr(gif)}" alt="" loading="lazy" onerror="GD.gifErr(this,'${esc}')">`
+      : it.sets ? `<button class="addgif" onclick="GD.addGif('${esc}')">${svg(ICONS.plus)}<span>Add GIF</span></button>` : "";
+
     let body = "";
     if (it.sets) {
-      const week = weekIndexFor(selectedDate);
-      const sugg = suggestedWeight(it.name, week);
-      const last = lastEntry(it.name, selectedDate);
-      const repsHint = ("" + (it.reps || "")).match(/\d+/);
-      const rHint = repsHint ? repsHint[0] : "reps";
-      const wPlaceholder = typeof sugg === "number" ? sugg : (sugg === "Bodyweight" ? "BW" : "kg");
-      let sub = "";
-      if (sugg != null) sub += `<span class="sugg">${typeof sugg === "number" ? "≈ " + sugg + " kg wk " + week : sugg}</span>`;
-      if (last) sub += `<span class="lasttime">Last: ${last.top.w ? last.top.w + "kg × " : ""}${last.top.reps} · ${shortD(last.date)}</span>`;
-      const L = loadsFor(p, id, it.sets);
-      const rows = L.map((s, sx) => `<div class="setrow${s.done ? " done" : ""}">
-        <span class="setno">${sx + 1}</span>
-        <input class="setw" type="number" inputmode="decimal" value="${s.w !== "" && s.w != null ? s.w : ""}" placeholder="${wPlaceholder}" onchange="GD.logSet('${id}',${sx},'w',this.value)" onfocus="this.select()">
-        <span class="setx">×</span>
-        <input class="setr" type="number" inputmode="numeric" value="${s.reps !== "" && s.reps != null ? s.reps : ""}" placeholder="${rHint}" onchange="GD.logSet('${id}',${sx},'reps',this.value)" onfocus="this.select()">
-        <button class="setdone${s.done ? " on" : ""}" aria-label="Set ${sx + 1} done" onclick="GD.toggleSet('${id}',${sx})">${svg(ICONS.check)}</button>
+      const timed = isTimedSet(it), last = timed ? null : lastEntry(it.name, selectedDate);
+      const amountLabel = timed ? "Seconds" : "Reps";
+      const hint = (it.reps || "").match(/^\d+/)?.[0] || "";
+      const rows = loadsFor(p, id, it.sets).map((set, index) => `<div class="setrow${set.done ? " done" : ""}">
+        <span class="setno">${index + 1}</span>
+        <input class="setw" type="number" min="0" step="any" inputmode="decimal" aria-label="Set ${index + 1} weight in kg" value="${positive(set.w) || (set.w === 0 ? 0 : "")}" placeholder="—" onchange="GD.logSet('${id}',${index},'w',this.value)" onfocus="this.select()">
+        <input class="setr" type="number" min="0" step="any" inputmode="numeric" aria-label="Set ${index + 1} ${amountLabel.toLowerCase()}" value="${positive(set.reps) || ""}" placeholder="${hint}" onchange="GD.logSet('${id}',${index},'reps',this.value)" onfocus="this.select()">
+        <button class="setdone" aria-label="Set ${index + 1} done" aria-pressed="${!!set.done}" onclick="GD.toggleSet('${id}',${index})">${svg(ICONS.check)}</button>
       </div>`).join("");
-      body = `${sub ? `<div class="exsub">${sub}</div>` : ""}<div class="setlog">${rows}</div>`;
+      body = `${last ? `<div class="exsub"><span class="lasttime">Last: ${last.top.w ? last.top.w + " kg × " : ""}${last.top.reps} · ${shortD(last.date)}</span></div>` : ""}
+        <div class="set-columns" aria-hidden="true"><span>Set</span><span>Weight (kg)</span><span>${amountLabel}</span><span>Done</span></div>
+        <div class="setlog">${rows}</div>`;
     }
 
-    const howBtn = (howtoFor(it.name) || gif) ? `<button class="howto-btn" onclick="GD.howto('${esc}')">How to ›</button>` : "";
-    const progBtn = it.sets ? `<button class="howto-btn" onclick="GD.exHistorySheet('${esc}')">Progress ›</button>` : "";
-    const doneBtn = !it.sets ? `<button class="donebtn${done ? " on" : ""}" onclick="GD.toggleDone('${id}')">${done ? svg(ICONS.check) + " Done" : "Mark done"}</button>` : "";
+    const howBtn = (howtoFor(it.name) || gif) ? `<button class="howto-btn" onclick="GD.howto('${esc}')">How to</button>` : "";
+    const progBtn = it.sets && !isTimedSet(it) ? `<button class="howto-btn" onclick="GD.exHistorySheet('${esc}')">Progress</button>` : "";
+    const duration = !it.sets && sec.kind !== "rest" ? `<label class="duration-field"><input type="number" min="0" step="any" inputmode="decimal" aria-label="${it.name} minutes" placeholder="${it.minutes || "—"}" value="${positive(p.minutes?.[id]) || ""}" onchange="GD.logMinutes('${id}',this.value)"> min</label>` : "";
+    const doneBtn = !it.sets ? `<button class="donebtn${done ? " on" : ""}" aria-pressed="${done}" onclick="GD.toggleDone('${id}')">${done ? svg(ICONS.check) + " Done" : "Mark done"}</button>` : "";
 
-    return `<div class="ex${done ? " done" : ""}">
+    return `<article class="ex${done ? " done" : ""}" data-exercise="${id}">
       <div class="ex-head">
-        <div class="ex-thumb">${thumb}</div>
+        ${thumb ? `<div class="ex-thumb">${thumb}</div>` : ""}
         <div class="ex-meta">
-          <div class="ex-name">${it.name}</div>
-          <div class="ex-tags">${tags}</div>
+          <h3 class="ex-name">${it.name}</h3>
+          <div class="ex-tags">${exerciseTags(it, p, id)}</div>
           ${it.note ? `<div class="ex-note">${it.note}</div>` : ""}
         </div>
       </div>
       ${body ? `<div class="ex-log">${body}</div>` : ""}
-      <div class="ex-foot">${howBtn}${progBtn}<span class="spacer"></span>${doneBtn}</div>
-    </div>`;
+      <div class="ex-foot">${howBtn}${progBtn}<span class="energy-slot">${energyBadge(sec, it, p, id, bodyWeight)}</span><span class="spacer"></span>${duration}${doneBtn}</div>
+    </article>`;
+  }
+
+  function refreshWorkout(id) {
+    const date = selectedDate, log = getLog(date), p = prog(date);
+    const st = dayStatus(date), bodyWeight = bodyWeightFor(date), { it, sec } = currentItem(id);
+    $("#workoutHero").innerHTML = heroCard(st.day, st);
+    $("#daySummary").innerHTML = daySummary(date, log, bodyWeight);
+    $("#streakCount").textContent = computeStreak();
+    const card = $(`[data-exercise="${id}"]`);
+    card.classList.toggle("done", itemDone(p, { it, id }));
+    $(".ex-tags", card).innerHTML = exerciseTags(it, p, id);
+    $(".energy-slot", card).innerHTML = energyBadge(sec, it, p, id, bodyWeight);
+    card.querySelectorAll(".setrow").forEach((row, index) => {
+      const done = !!p.loads?.[id]?.[index]?.done;
+      row.classList.toggle("done", done);
+      $(".setdone", row).setAttribute("aria-pressed", done);
+    });
+  }
+
+  function escapeAttr(value) {
+    return String(value).replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   }
 
   /* ---------- MACROS ---------- */
-  const STEPS = { calories: 50, protein: 5, carbs: 10, fats: 5, water: 0.25 };
-  const NAMES = { calories: "Calories", protein: "Protein", carbs: "Carbs", fats: "Fats", water: "Water" };
   function viewMacros() {
-    const date = selectedDate;
-    const isToday = date === todayKey();
-    const n = getLog(date).nutrition;
-    const hasKey = !!getOAI();
-    let html = dateBarHTML();
-
-    // AI food log card
-    html += `<div class="card ai-log-card">
-      <div class="ai-log-head">
-        <span class="ai-log-title">${svg(ICONS.spark, true)} AI Food Log</span>
-        <span class="muted small">snap or describe a meal</span>
-      </div>
-      ${hasKey ? `<div class="ai-log-row">
-        <input id="aiText" type="text" class="ai-input" placeholder="e.g. 2 eggs, toast, coffee with milk…" onkeydown="if(event.key==='Enter')GD.aiLog()">
-        <label class="ai-cam-btn" title="Take photo">
-          ${svg(ICONS.camera)}
-          <input type="file" accept="image/*" capture="environment" onchange="GD.aiLogFile(this)" style="display:none">
-        </label>
-        <button id="aiSendBtn" class="ai-send-btn" onclick="GD.aiLog()">${svg(ICONS.spark)}</button>
-      </div>` : `<p class="muted small ai-key-prompt">Add your OpenAI key in <button class="link-btn" onclick="GD.go('plan')">Plan → AI Assistant</button> to log meals by typing or photo.</p>`}
-    </div>`;
-
-    html += `<div class="section-h"><h2>${isToday ? "Today's intake" : "Intake"}</h2><span class="meta">auto-saved · tap +/− or type</span></div>`;
-    Object.keys(TARGETS).forEach(k => { html += macroCard(k, +n[k] || 0); });
-
-    // summary ring
-    const metCount = Object.keys(TARGETS).filter(k => macroEval(k, +n[k] || 0).cls === "good").length;
-    const pctMet = (metCount / 5) * 100;
-    const blurb = metCount === 5 ? "Perfect day — every macro on point." : "Close your ring by hitting all five targets.";
-    html += `<div class="card ringcard">
-      ${ringSVG(pctMet, { size: 76, sw: 8, color: metCount === 5 ? "var(--green)" : "var(--blue)", center: `<b>${metCount}</b><span>of 5</span>` })}
-      <div class="ringcard-txt"><div class="ringcard-t">Targets met today</div><div class="muted small">${blurb}</div></div>
-    </div>`;
-    html += `<p class="muted small" style="line-height:1.5;margin:4px 6px 20px">
-      ${PLAN.nutrition_tips.strategy} Water also fights face-fat — it's partly retention.</p>`;
-    return html;
+    const n = getLog(selectedDate).nutrition;
+    return dateBarHTML() + `<div id="macroSummary" aria-live="polite">${macroSummaryCard(n)}</div>
+      <div class="section-h"><h2>${selectedDate === todayKey() ? "Today's intake" : "Intake"}</h2></div>
+      <div class="macro-grid">${Object.keys(NUTRIENTS).map(k => macroCard(k, positive(n[k]))).join("")}</div>`;
   }
+
   function macroEval(k, val) {
-    const t = TARGETS[k];
-    if (val <= 0) return { cls: "warn", txt: "Not logged yet", fill: "f-warn", pct: 0 };
-    const pct = Math.min(val / t.max, 1) * 100;
-    if (t.mode === "atLeast") {
-      if (val >= t.min) return { cls: "good", txt: "Target met ✓", fill: "f-good", pct };
-      return { cls: "warn", txt: `${round(t.min - val)}${t.unit} to go`, fill: "f-warn", pct };
-    }
-    // range
-    if (val > t.max) return { cls: "bad", txt: `${round(val - t.max)}${t.unit} over — ease off`, fill: "f-bad", pct: 100 };
-    if (val >= t.min) return { cls: "good", txt: "On target ✓", fill: "f-good", pct };
-    return { cls: "warn", txt: `${round(t.min - val)}${t.unit} under target`, fill: "f-warn", pct };
+    const { unit } = NUTRIENTS[k], { goal, max } = targetFor(k);
+    if (!goal) return { cls: "unset", txt: "Target not set", pct: null };
+    const pct = val >= goal ? 100 : Math.min(99, Math.round(val / goal * 100));
+    if (max && val > max) return { cls: "bad", txt: `${round(val - max)} ${unit} above range`, pct };
+    if (val >= goal) return { cls: "good", txt: "Target met", pct };
+    return { cls: "warn", txt: `${round(goal - val)} ${unit} to go`, pct };
   }
+
+  function macroSummary(n) {
+    const results = Object.keys(NUTRIENTS).map(k => macroEval(k, positive(n?.[k]))).filter(e => e.pct !== null);
+    const count = results.length;
+    const total = results.reduce((sum, e) => sum + e.pct, 0);
+    const pct = count ? (total === 100 * count ? 100 : Math.min(99, Math.round(total / count))) : 0;
+    return { count, pct, met: results.filter(e => e.cls === "good").length };
+  }
+
+  function macroSummaryCard(n) {
+    const { count, pct, met } = macroSummary(n);
+    return `<section class="card ringcard macro-summary">
+      ${ringSVG(pct, { size: 78, sw: 7, color: "var(--blue)", center: count ? `<b>${pct}%</b>` : "<b>—</b>" })}
+      <div class="ringcard-txt"><h1>Macro progress</h1>
+        <p class="muted small">${count ? `${met} of ${count} targets met · averaged across your targets` : "Set daily targets to track progress."}</p>
+        ${count ? "" : `<button class="text-action" onclick="GD.go('plan')">Set targets</button>`}
+      </div>
+    </section>`;
+  }
+
+  function macroBar(k, result) {
+    const color = result.cls === "good" ? "f-good" : result.cls === "bad" ? "f-bad" : "f-progress";
+    return `<div class="bar"${result.pct === null ? ' aria-hidden="true"' : ` role="progressbar" aria-label="${NUTRIENTS[k].name} target progress" aria-valuenow="${result.pct}"`}><i class="${color}" style="width:${result.pct ?? 0}%"></i></div>`;
+  }
+
+  function macroMetrics(k, val) {
+    const { name, unit } = NUTRIENTS[k], { goal, max } = targetFor(k), result = macroEval(k, val);
+    return `<div class="macro-top"><h3 class="macro-name">${name}</h3><span class="macro-percent">${result.pct === null ? "—" : result.pct + "%"}</span></div>
+      <div class="macro-val"><b>${round(val)}</b> ${unit}${goal ? ` / ${goal}${max && max !== goal ? "–" + max : ""} ${unit}` : ""}</div>
+      ${macroBar(k, result)}
+      <div class="macro-status s-${result.cls}">${result.txt}</div>`;
+  }
+
   function macroCard(k, val) {
-    const t = TARGETS[k], e = macroEval(k, val);
-    const markPct = Math.min(t.min / t.max, 1) * 100; // floor marker
-    return `<div class="card macro">
-      <div class="macro-top">
-        <span class="macro-name">${NAMES[k]}</span>
-        <span class="macro-val"><b>${round(val)}</b> / ${t.min}–${t.max} ${t.unit}</span>
-      </div>
-      <div class="bar"><i class="${e.fill}" style="width:${e.pct}%"></i><span class="target" style="left:${markPct}%"></span></div>
-      <div class="macro-status s-${e.cls}">${e.txt}</div>
+    const { name, unit, step } = NUTRIENTS[k];
+    return `<section class="card macro" data-macro="${k}">
+      <div class="macro-metrics">${macroMetrics(k, val)}</div>
       <div class="stepper">
-        <button onclick="GD.macro('${k}',-1)">−</button>
-        <input type="number" inputmode="decimal" value="${round(val)}" onchange="GD.macroSet('${k}',this.value)">
-        <button onclick="GD.macro('${k}',1)">+</button>
+        <button aria-label="Subtract ${step} ${unit} from ${name}" onclick="GD.macro('${k}',-1)">−</button>
+        <input aria-label="${name} consumed in ${unit}" type="number" min="0" step="any" inputmode="decimal" value="${round(val)}" onchange="GD.macroSet('${k}',this.value)">
+        <button aria-label="Add ${step} ${unit} to ${name}" onclick="GD.macro('${k}',1)">+</button>
       </div>
-      <div class="macro-foot"><span>step ${STEPS[k]}${t.unit}</span><span>floor ${t.min}${t.unit}</span></div>
-    </div>`;
+    </section>`;
   }
+
   function round(x) { return Math.round(x * 100) / 100; }
 
   /* ---------- HISTORY ---------- */
-  function macrosMet(n) {
-    return Object.keys(TARGETS).filter(k => macroEval(k, +(n && n[k]) || 0).cls === "good").length;
-  }
   function monthlyAverages(year, month) {
     const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const keys = Object.keys(TARGETS), sums = {}; keys.forEach(k => sums[k] = 0);
+    const keys = Object.keys(NUTRIENTS), sums = {}; keys.forEach(k => sums[k] = 0);
     let count = 0;
     for (let d = 1; d <= daysInMonth; d++) {
       const date = fmt(new Date(year, month, d));
       if (parseKey(date) > parseKey(todayKey())) break;
       const log = state.logs[date];
-      if (log && log.nutrition && +log.nutrition.calories > 0) {
+      if (log?.nutrition && keys.some(k => positive(log.nutrition[k]))) {
         count++; keys.forEach(k => sums[k] += +log.nutrition[k] || 0);
       }
     }
     const macros = {};
     keys.forEach(k => {
-      const t = TARGETS[k], avg = count ? sums[k] / count : 0, goal = (t.min + t.max) / 2;
-      const coverage = goal ? Math.round(avg / goal * 100) : 0;
-      let cls;
-      if (t.mode === "atLeast") cls = coverage >= 90 ? "good" : "warn";
-      else cls = coverage > 110 ? "bad" : (coverage >= 90 ? "good" : "warn");
-      macros[k] = { avg: k === "water" ? round(avg) : Math.round(avg), coverage, cls };
+      const avg = count ? sums[k] / count : 0;
+      macros[k] = { avg: k === "water" ? round(avg) : Math.round(avg), result: macroEval(k, avg) };
     });
     return { count, macros };
   }
@@ -742,7 +767,7 @@
       const st = dayStatus(date), day = st.day;
       const log = state.logs[date], n = (log && log.nutrition) || {};
       const wpct = day.rest ? (st.status === "rest" ? 100 : 0) : Math.round(st.ratio * 100);
-      const mpct = Math.round(macrosMet(n) / 5 * 100);
+      const mpct = macroSummary(n).pct;
       const wcol = day.rest ? "var(--label3)" : "var(--green)";
       html += `<button class="cal-day${isToday ? " is-today" : ""}" onclick="GD.dayDetail('${date}')">
         <span class="cal-rings">${dayRings(wpct, mpct, { wcol })}</span>
@@ -763,13 +788,12 @@
     if (avg.count > 0) {
       html += `<div class="section-h"><h2>Monthly averages</h2><span class="meta">${avg.count} logged ${avg.count === 1 ? "day" : "days"}</span></div>`;
       html += `<div class="card">`;
-      Object.keys(TARGETS).forEach(k => {
-        const t = TARGETS[k], a = avg.macros[k];
-        const fill = a.cls === "good" ? "f-good" : a.cls === "bad" ? "f-bad" : "f-warn";
+      Object.keys(NUTRIENTS).forEach(k => {
+        const { name, unit } = NUTRIENTS[k], { avg: value, result } = avg.macros[k];
         html += `<div class="avg-row">
-          <div class="avg-top"><span class="avg-name">${NAMES[k]}</span><span class="avg-pct s-${a.cls}">${a.coverage}% of goal</span></div>
-          <div class="bar"><i class="${fill}" style="width:${Math.min(a.coverage, 100)}%"></i></div>
-          <div class="avg-foot">avg ${a.avg}${t.unit === "kcal" ? " kcal" : t.unit} · target ${t.min}–${t.max}${t.unit === "kcal" ? " kcal" : t.unit}</div>
+          <div class="avg-top"><span class="avg-name">${name}</span><span class="avg-pct s-${result.cls}">${result.pct === null ? "No target" : result.pct + "% of goal"}</span></div>
+          ${macroBar(k, result)}
+          <div class="avg-foot">Average ${value} ${unit}</div>
         </div>`;
       });
       html += `</div>`;
@@ -779,7 +803,7 @@
 
   /* ---------- PLAN ---------- */
   function viewPlan() {
-    const P = PLAN, TP = tmpl(curGoal());
+    const TP = tmpl(curGoal());
     let html = `<div class="hero" style="--cat:var(--purple)">
       <div class="hero-top">
         <div class="hero-l">
@@ -789,7 +813,7 @@
         <div class="hero-ic">${svg(ICONS[TP.icon] || ICONS.today)}</div>
       </div>
       <p class="hero-goal">${TP.blurb}</p>
-      <div class="hero-pills"><span class="hpill">6 days · Mon–Sat</span><span class="hpill">Editable below</span></div></div>`;
+    </div>`;
 
     // profile
     const pf = state.profile, w = latestWeight(), b = bmi();
@@ -814,52 +838,37 @@
       ${weightTrendHTML()}
     </div>`;
 
-    // editable daily targets
-    html += `<div class="section-h"><h2>Daily targets</h2><span class="meta">tap a value to edit</span></div>`;
-    html += `<div class="card tgt-card">`;
-    Object.keys(TARGETS).forEach(k => {
-      const t = TARGETS[k];
+    html += `<div class="section-h"><h2>Weekly schedule</h2><span class="meta">60 min max</span></div>
+      <div class="card week-card">
+        <ol class="week-list">${Object.values(TP.schedule).map(day => `<li>
+          <span class="week-day">${day.label.slice(0, 3)}</span>
+          <span class="week-workout">${day.focus}</span>
+          <span class="week-duration">${day.rest ? "Off" : plannedMinutes(day) + " min"}</span>
+        </li>`).join("")}</ol>
+      </div>
+      <details class="card progression-card">
+        <summary>How to progress</summary>
+        <p>${TP.progression}</p>
+        <p>Rest 90–120 seconds on the main lifts and 60–90 seconds on the smaller movements. When every set reaches the top of its rep range with two clean reps left, add the smallest available weight. For holds, build toward the top of the time range.</p>
+        <p>Warm-up, rests, and transitions count toward the session. If the lifting block runs out, skip the last accessory set and move on.</p>
+      </details>`;
+
+    html += `<div class="section-h"><h2>Daily targets</h2></div>
+      <p class="muted small target-help">Enter a goal for any metric you want to track. Add an optional upper limit to track a range.</p>
+      <div class="card tgt-card">`;
+    Object.keys(NUTRIENTS).forEach(k => {
+      const { name, unit } = NUTRIENTS[k], { goal, max } = targetFor(k);
       html += `<div class="tgt-row">
-        <span class="tgt-name">${NAMES[k]}</span>
+        <span class="tgt-name">${name}</span>
         <span class="tgt-inputs">
-          <input type="number" inputmode="decimal" value="${t.min}" aria-label="${NAMES[k]} minimum" onchange="GD.setTarget('${k}','min',this.value)">
+          <input type="number" min="0" step="any" inputmode="decimal" value="${goal || ""}" placeholder="Goal" aria-label="${name} goal" onchange="GD.setTarget('${k}','min',this.value)">
           <span class="tgt-dash">–</span>
-          <input type="number" inputmode="decimal" value="${t.max}" aria-label="${NAMES[k]} maximum" onchange="GD.setTarget('${k}','max',this.value)">
-          <span class="tgt-unit">${t.unit}</span>
+          <input type="number" min="0" step="any" inputmode="decimal" value="${max || ""}" placeholder="Max" aria-label="${name} maximum" onchange="GD.setTarget('${k}','max',this.value)">
+          <span class="tgt-unit">${unit}</span>
         </span>
       </div>`;
     });
-    html += `</div>`;
-    html += `<p class="muted small" style="margin:-2px 6px 12px;line-height:1.5">These drive your macro rings and the 4/5 "targets met" score. Set them to your own numbers — they update everywhere.</p>`;
-    html += `<div class="btnrow"><button class="btn" onclick="GD.resetTargets()">Reset targets to default</button></div>`;
-
-    // posture
-    html += acc(svg(ICONS.posture) + "Daily Posture & Neck", `<p>${P.posture.when}</p>` +
-      P.posture.exercises.map(e => {
-        const g = gifFor(e.name), esc = encodeURIComponent(e.name);
-        return `<div class="li posture-li"${g ? ` onclick="GD.howto('${esc}')"` : ""}>` +
-          (g ? `<span class="posture-thumb"><img src="${g}" loading="lazy" onerror="this.parentElement.style.display='none'"></span>` : "") +
-          `<span><b>${e.name}</b>${g ? ` <span class="viewtag">view ›</span>` : ""}<br>${e.detail}</span></div>`;
-      }).join("") +
-      `<div class="li"><b>Desk habits</b><ul style="margin:6px 0 0;padding-left:18px">${P.posture.desk.map(x => `<li>${x}</li>`).join("")}</ul></div>`, true);
-
-    // nutrition
-    html += acc(svg(ICONS.nutrition) + "Nutrition targets & sample day",
-      `<p><b>Daily targets:</b> ${TARGETS.calories.min}–${TARGETS.calories.max} kcal · ${TARGETS.protein.min}–${TARGETS.protein.max}g protein · ${TARGETS.carbs.min}–${TARGETS.carbs.max}g carbs · ${TARGETS.fats.min}–${TARGETS.fats.max}g fats · ${TARGETS.water.min}–${TARGETS.water.max}L water</p>` +
-      P.nutrition_tips.sample_day.map(m => `<div class="li"><b>${m.time} · ${m.meal}</b> <span class="muted">${m.kcal}</span><br>${m.food}</div>`).join("") +
-      `<div class="li"><b>Cut these:</b> ${P.nutrition_tips.cut.join(", ")}.</div>`);
-
-    // supplements
-    html += acc(svg(ICONS.pill) + "Supplements",
-      P.nutrition_tips.supplements.map(s => `<div class="li"><b>${s.name}</b>${s.priority.includes("HIGHLY") ? `<span class="pill">${s.priority}</span>` : `<span class="pill rec">${s.priority}</span>`}<br>${s.dose}</div>`).join(""));
-
-    // milestones
-    html += acc(svg(ICONS.target) + "Milestones",
-      P.milestones.map(m => `<div class="li"><b>${m.period}</b><ul style="margin:6px 0 0;padding-left:18px">${m.points.map(x => `<li>${x}</li>`).join("")}</ul></div>`).join(""));
-
-    // warnings
-    html += acc(svg(ICONS.warn) + "Critical warnings",
-      P.warnings.map(w => `<div class="li"><b>${w.topic}</b><br>${w.text}</div>`).join(""));
+    html += `</div><div class="btnrow"><button class="btn" onclick="GD.resetTargets()">Clear targets</button></div>`;
 
     // reminders
     const r = state.reminders;
@@ -882,26 +891,6 @@
       <div class="segmented">${["auto", "light", "dark"].map(o =>
         `<button class="seg${theme === o ? " on" : ""}" onclick="GD.setTheme('${o}')">${o[0].toUpperCase() + o.slice(1)}</button>`).join("")}</div>`;
 
-    // AI assistant
-    const hasKey = !!getOAI();
-    html += `<div class="section-h"><h2>AI Assistant</h2></div>
-    <div class="card ai-key-card">
-      <div class="ai-key-info">
-        <div class="ai-key-t">${svg(ICONS.spark, true)} OpenAI API Key</div>
-        <div class="muted small">Stored on this device only · never sent to any server except OpenAI</div>
-      </div>
-      <div class="ai-key-inp" style="margin-top:10px">
-        <input type="password" id="oaiKeyInp" class="ai-key-field" placeholder="sk-…" autocomplete="off" autocorrect="off" spellcheck="false"
-          value="${hasKey ? "sk-" + "•".repeat(24) : ""}"
-          onfocus="if(this.value.startsWith('sk-•'))this.value=''">
-        <button class="btn" onclick="GD.saveOAI(document.getElementById('oaiKeyInp').value)">Save</button>
-      </div>
-      ${hasKey
-        ? `<p class="muted small ai-key-status ok">Key saved — AI food logging is active in Macros tab.</p>`
-        : `<p class="muted small ai-key-status">Get your key at <span class="muted">platform.openai.com → API Keys</span>. Free tier works.</p>`}
-      ${hasKey ? `<button class="btn danger" style="margin-top:8px" onclick="GD.saveOAI('')">Remove key</button>` : ""}
-    </div>`;
-
     // data
     html += `<div class="section-h"><h2>Your data</h2></div>`;
     html += `
@@ -916,13 +905,7 @@
       <div style="height:10px"></div>`;
     return html;
   }
-  function acc(title, body, open) {
-    return `<details class="acc"${open ? " open" : ""}><summary><span class="acc-t">${title}</span><span class="chev">›</span></summary><div class="body">${body}</div></details>`;
-  }
-
-  /* ===========================================================
-     ACTIONS (exposed as window.GD)
-     =========================================================== */
+  /* ---------- actions ---------- */
   const GD = {
     go(t) { tab = t; render(); toTop(); },
     gotoToday() { selectedDate = todayKey(); render(); toTop(); },
@@ -939,38 +922,42 @@
       const h = parseFloat(($("#onbHeight") || {}).value || onbH);
       const w = parseFloat(($("#onbWeight") || {}).value || onbW);
       if (!onbGoal) { toast("Pick a goal first"); return; }
-      if (!h || !w) { toast("Enter your height and weight"); return; }
-      state.profile = { goal: onbGoal, heightCm: h, startDate: todayKey() };
-      state.weights = { [todayKey()]: w };
-      TARGETS = loadTargets();
+      state.profile = { goal: onbGoal, heightCm: positive(h) || null, startDate: todayKey() };
+      if (positive(w)) state.weights[todayKey()] = w;
       save(); render(); toTop();
     },
     setGoal(k) {
       if (!state.profile) return;
-      state.profile.goal = k; TARGETS = loadTargets(); save(); render();
+      state.profile.goal = k;
+      const date = todayKey(), log = state.logs[date];
+      if (log && !hasWorkoutEntries(log) && log.goal !== k) useCurrentSchedule(log, date, k);
+      save(); render();
       toast(window.TEMPLATES[k].name + " selected");
     },
-    setHeight(v) { v = parseFloat(v); if (state.profile) { state.profile.heightCm = isNaN(v) ? null : v; save(); render(); } },
-    logWeight() {
-      const cur = latestWeight();
-      const v = prompt("Log today's bodyweight (kg):", cur || "");
-      const w = parseFloat(v);
-      if (!isNaN(w) && w > 0) { if (!state.weights) state.weights = {}; state.weights[todayKey()] = w; save(); render(); toast("Weight logged"); }
+    setHeight(v) { if (state.profile) { state.profile.heightCm = positive(v) || null; save(); render(); } },
+    logWeight(forSelectedDate = false) {
+      const date = forSelectedDate ? selectedDate : todayKey();
+      const value = prompt(`Body weight (kg) for ${shortD(date)}:`, bodyWeightFor(date) || "");
+      const kg = positive(value);
+      if (kg) { state.weights[date] = kg; save(); render(); toast("Weight logged"); }
     },
     setTarget(k, field, val) {
-      val = parseFloat(val);
-      if (isNaN(val) || val < 0) { render(); return; }
-      if (!state.targets[k]) state.targets[k] = {};
-      state.targets[k][field] = val;
-      // keep min <= max sane
-      const cur = Object.assign({}, defaultTargets()[k], state.targets[k]);
-      if (field === "min" && val > cur.max) state.targets[k].max = val;
-      if (field === "max" && val < cur.min) state.targets[k].min = val;
-      TARGETS = loadTargets(); save(); render();
+      const current = targetFor(k), value = positive(val);
+      if (field === "min") {
+        state.targets[k] = value ? { min: value, max: current.max ? Math.max(value, current.max) : 0 } : {};
+      } else if (current.goal) {
+        state.targets[k] = { min: current.goal, max: value ? Math.max(current.goal, value) : 0 };
+      } else {
+        state.targets[k] = { min: value };
+      }
+      save();
+      const next = targetFor(k);
+      $(`[aria-label="${NUTRIENTS[k].name} goal"]`).value = next.goal || "";
+      $(`[aria-label="${NUTRIENTS[k].name} maximum"]`).value = next.max || "";
     },
     resetTargets() {
-      if (confirm("Reset all daily targets back to the recommended defaults?")) {
-        state.targets = {}; TARGETS = loadTargets(); save(); render();
+      if (confirm("Clear your daily nutrition targets?")) {
+        state.targets = {}; save(); render();
       }
     },
     pickDay(dk) { getLog(selectedDate).dayKey = dk; save(); render(); /* keep scroll */ },
@@ -986,40 +973,30 @@
       selectedDate = val; render(); toTop();
     },
     edit(date) { selectedDate = date; tab = "today"; render(); toTop(); },
-    logSet(id, sx, field, val) {
-      const p = prog(selectedDate);
-      if (!p.loads) p.loads = {};
-      if (!p.loads[id]) p.loads[id] = [];
-      while (p.loads[id].length <= sx) p.loads[id].push({ w: "", reps: "", done: false });
-      const cell = p.loads[id][sx], was = cell.done;
-      const num = val === "" ? "" : Math.max(0, parseFloat(val) || 0);
-      cell[field] = num;
-      cell.done = +cell.reps > 0;           // a set counts once reps are in
-      save(); render();
-      if (!was && cell.done) startRest();   // finished a set → rest timer
+    logSet(id, index, field, val) {
+      const cell = prog(selectedDate).loads[id][index];
+      cell[field] = val === "" ? "" : positive(val);
+      if (field === "reps") cell.done = cell.reps > 0;
+      save();
+      refreshWorkout(id);
     },
-    toggleSet(id, sx) {
-      const p = prog(selectedDate);
-      if (!p.loads) p.loads = {};
-      if (!p.loads[id]) p.loads[id] = [];
-      while (p.loads[id].length <= sx) p.loads[id].push({ w: "", reps: "", done: false });
-      const cell = p.loads[id][sx];
-      if (cell.done) { cell.done = false; }
-      else {
-        cell.done = true;
-        if (cell.reps === "" || +cell.reps === 0) {
-          // autofill with this exercise's plan/suggestion for a 1-tap log
-          const ent = currentItem(id);
-          const rh = ent && ("" + (ent.it.reps || "")).match(/\d+/);
-          cell.reps = rh ? +rh[0] : 1;
-          if ((cell.w === "" || cell.w == null) && ent) {
-            const sg = suggestedWeight(ent.it.name, weekIndexFor(selectedDate));
-            if (typeof sg === "number") cell.w = sg;
-          }
-        }
-        startRest();
+    toggleSet(id, index) {
+      const cell = prog(selectedDate).loads[id][index];
+      cell.done = !cell.done;
+      if (cell.done && !positive(cell.reps)) {
+        const { it } = currentItem(id);
+        cell.reps = +(it.reps || "").match(/^\d+/)?.[0] || 1;
+        $(`[data-exercise="${id}"]`).querySelectorAll(".setr")[index].value = cell.reps;
       }
-      save(); render();
+      save();
+      refreshWorkout(id);
+    },
+    logMinutes(id, val) {
+      const p = prog(selectedDate);
+      if (!p.minutes) p.minutes = {};
+      p.minutes[id] = positive(val);
+      save();
+      refreshWorkout(id);
     },
     toggleDone(id) {
       const p = prog(selectedDate);
@@ -1027,8 +1004,12 @@
       p.done[id] = !p.done[id];
       save(); render();
     },
-    setRest(x) { if (!state.settings) state.settings = {}; state.settings.restSeconds = x; save(); startRest(x); },
-    stopRest() { clearInterval(restState.iv); restState.iv = null; clearTimeout(restState.hideTo); const b = $("#restbar"); if (b) b.classList.remove("show"); },
+    energyInfo() {
+      showSheet(`<div class="grab"></div><h3>Active calories</h3>
+        <p class="muted">A rough estimate based on your logged body weight, completed sets, reps and lifted weight, or the minutes you enter for timed activity.</p>
+        <p class="muted">The estimate assumes about 3 seconds per rep. It includes logged exercise time and excludes rest between sets. The numbers do not change your nutrition targets.</p>
+        <button class="closebtn" onclick="GD.closeModal()">Close</button>`);
+    },
     exHistorySheet(esc) {
       const name = decodeURIComponent(esc), h = exHistory(name);
       let body = `<div class="grab"></div><h3>${name}</h3>`;
@@ -1075,13 +1056,16 @@
     setWater(field, val) { state.reminders.water[field] = +val; save(); render(); },
     macro(k, dir) {
       const n = getLog(selectedDate).nutrition;
-      n[k] = round(Math.max(0, (+n[k] || 0) + dir * STEPS[k]));
-      save(); render();
+      GD.macroSet(k, positive(n[k]) + dir * NUTRIENTS[k].step);
     },
     macroSet(k, val) {
       const n = getLog(selectedDate).nutrition;
-      n[k] = Math.max(0, +val || 0);
-      save(); render();
+      n[k] = round(positive(val));
+      save();
+      const card = $(`[data-macro="${k}"]`);
+      $(".macro-metrics", card).innerHTML = macroMetrics(k, n[k]);
+      $("input", card).value = n[k];
+      $("#macroSummary").innerHTML = macroSummaryCard(n);
     },
     addGif(esc) {
       const name = decodeURIComponent(esc);
@@ -1090,13 +1074,13 @@
       else if (url !== null && url.trim() !== "") alert("Please paste a full http(s):// link.");
     },
     gifErr(img, esc) {
-      img.parentElement.innerHTML = `<div class="addgif" onclick="GD.addGif('${esc}')">${svg(ICONS.plus)}<span>Add GIF</span></div>`;
+      img.parentElement.innerHTML = `<button class="addgif" onclick="GD.addGif('${esc}')">${svg(ICONS.plus)}<span>Add GIF</span></button>`;
     },
     howto(esc) {
       const name = decodeURIComponent(esc);
       const gif = gifFor(name), steps = howtoFor(name);
       const body = `<div class="grab"></div><h3>${name}</h3>` +
-        (gif ? `<img class="gifbig" src="${gif}" alt="${name}" onerror="this.style.display='none'">` : "") +
+        (gif ? `<img class="gifbig" src="${escapeAttr(gif)}" alt="${name}" onerror="this.style.display='none'">` : "") +
         (steps ? `<ol>${steps.map(s => `<li>${s}</li>`).join("")}</ol>`
                : `<p class="muted">No step-by-step guide stored for this one yet. ${gif ? "" : "Add a GIF link from the card and search the movement name on YouTube."}</p>`) +
         `<button class="closebtn" onclick="GD.closeModal()">Close</button>`;
@@ -1108,20 +1092,20 @@
       const log = state.logs[date], n = (log && log.nutrition) || {};
       const isToday = date === todayKey();
       const wpct = day.rest ? 0 : Math.round(st.ratio * 100);
-      const met = macrosMet(n), mpct = Math.round(met / 5 * 100);
+      const { count, pct: mpct, met } = macroSummary(n);
       const cat = catColorFor(day);
-      const macroRows = Object.keys(TARGETS).map(k => {
-        const t = TARGETS[k], val = +n[k] || 0, e = macroEval(k, val);
-        return `<div class="dd-macro"><span class="dd-mname">${NAMES[k]}</span>
-          <div class="bar"><i class="${e.fill}" style="width:${e.pct}%"></i></div>
-          <span class="dd-mval${val > 0 ? "" : " dim"}">${round(val)}/${t.min}${t.unit === "kcal" ? "" : t.unit}</span></div>`;
+      const macroRows = Object.keys(NUTRIENTS).map(k => {
+        const { name, unit } = NUTRIENTS[k], val = positive(n[k]), result = macroEval(k, val);
+        return `<div class="dd-macro"><span class="dd-mname">${name}</span>
+          ${macroBar(k, result)}
+          <span class="dd-mval">${result.pct === null ? `${round(val)} ${unit}` : result.pct + "%"}</span></div>`;
       }).join("");
       const body = `<div class="grab"></div>
         <h3>${DOW[dt.getDay()]}, ${dt.getDate()} ${MONTHS_FULL[dt.getMonth()]}</h3>
         <div class="dd-sub">${day.label} · ${day.rest ? "Rest day" : day.focus}</div>
         <div class="dd-rings">
           <div class="dd-ring">${ringSVG(wpct, { size: 92, sw: 9, color: cat, center: `<b>${wpct}</b><i>%</i>` })}<div class="dd-rlabel">Workout<span>${day.rest ? "Rest" : st.done + "/" + st.total + " done"}</span></div></div>
-          <div class="dd-ring">${ringSVG(mpct, { size: 92, sw: 9, color: "var(--green)", center: `<b>${mpct}</b><i>%</i>` })}<div class="dd-rlabel">Macros<span>${met}/5 targets</span></div></div>
+          <div class="dd-ring">${ringSVG(mpct, { size: 92, sw: 9, color: "var(--blue)", center: count ? `<b>${mpct}%</b>` : "<b>—</b>" })}<div class="dd-rlabel">Macros<span>${count ? `${met}/${count} targets met` : "No targets set"}</span></div></div>
         </div>
         <div class="dd-macros">${macroRows}</div>
         <div class="btnrow">
@@ -1151,7 +1135,7 @@
         const f = inp.files[0]; if (!f) return;
         const r = new FileReader();
         r.onload = () => {
-          try { const d = JSON.parse(r.result); if (!d.logs) throw 0; state = Object.assign(blank(), d); save(); render(); toast("Data imported ✓"); }
+          try { const d = JSON.parse(r.result); if (!d.logs) throw 0; state = Object.assign(blank(), d); initializeState(); save(); render(); toast("Data imported ✓"); }
           catch (e) { alert("That doesn't look like a valid backup file."); }
         };
         r.readAsText(f);
@@ -1160,117 +1144,11 @@
     },
     reset() {
       if (confirm("Delete ALL workout & nutrition history on this device? This cannot be undone.")) {
-        state = blank(); save(); render(); toast("All data cleared");
+        state = blank(); initializeState(); onbGoal = null; onbH = onbW = ""; tab = "today"; selectedDate = todayKey(); save(); render(); toast("All data cleared");
       }
     },
-    saveOAI(v) {
-      const k = (v || "").trim();
-      if (k && !k.startsWith("sk-•")) localStorage.setItem("gymdiary_oai", btoa(k));
-      else if (!k) localStorage.removeItem("gymdiary_oai");
-      render();
-      toast(k && !k.startsWith("sk-•") ? "OpenAI key saved" : "Key removed");
-    },
-    async aiLog() {
-      const inp = $("#aiText");
-      const text = (inp && inp.value.trim()) || "";
-      if (!text) { toast("Type what you ate first"); return; }
-      const btn = $("#aiSendBtn");
-      if (btn) { btn.disabled = true; btn.textContent = "…"; }
-      try {
-        const res = await callOpenAI(text, null);
-        GD._showAIResult(res);
-      } catch(e) {
-        toast(e.message === "no_key" ? "Add OpenAI key in Plan → AI Assistant" : "Error: " + e.message);
-      } finally {
-        if (btn) { btn.disabled = false; btn.innerHTML = svg(ICONS.spark); }
-      }
-    },
-    async aiLogFile(fileInp) {
-      const file = fileInp.files[0]; if (!file) return;
-      const text = ($("#aiText") || {}).value || "";
-      toast("Analysing photo…");
-      try {
-        const b64 = await new Promise((res, rej) => {
-          const r = new FileReader();
-          r.onload = e => res(e.target.result.split(",")[1]);
-          r.onerror = rej;
-          r.readAsDataURL(file);
-        });
-        const result = await callOpenAI(text, b64);
-        GD._showAIResult(result);
-      } catch(e) {
-        toast(e.message === "no_key" ? "Add OpenAI key in Plan → AI Assistant" : "Error: " + e.message);
-      }
-      fileInp.value = "";
-    },
-    _showAIResult(r) {
-      const body = `<div class="grab"></div>
-        <h3>${r.description || "Estimated macros"}</h3>
-        <div class="ai-result-grid">
-          <div class="ai-r"><b>${Math.round(r.calories || 0)}</b><span>kcal</span></div>
-          <div class="ai-r"><b>${Math.round(r.protein || 0)}g</b><span>protein</span></div>
-          <div class="ai-r"><b>${Math.round(r.carbs || 0)}g</b><span>carbs</span></div>
-          <div class="ai-r"><b>${Math.round(r.fats || 0)}g</b><span>fats</span></div>
-        </div>
-        <p class="muted small" style="text-align:center;margin:6px 0 16px">Will be added to ${selectedDate === todayKey() ? "today's" : "this day's"} log.</p>
-        <div class="btnrow">
-          <button class="btn" onclick="GD.addAIMacros(${Math.round(r.calories||0)},${Math.round(r.protein||0)},${Math.round(r.carbs||0)},${Math.round(r.fats||0)})">Add to log</button>
-          <button class="btn" onclick="GD.closeModal()">Cancel</button>
-        </div>
-        <button class="closebtn" onclick="GD.closeModal()">Close</button>`;
-      showSheet(body);
-    },
-    addAIMacros(cal, pro, carbs, fat, water) {
-      const n = getLog(selectedDate).nutrition;
-      n.calories = round((+n.calories || 0) + cal);
-      n.protein  = round((+n.protein  || 0) + pro);
-      n.carbs    = round((+n.carbs    || 0) + carbs);
-      n.fats     = round((+n.fats     || 0) + fat);
-      if (water) n.water = round((+n.water || 0) + water);
-      save(); GD.closeModal(); render();
-      toast("Macros added");
-    }
   };
   window.GD = GD;
-
-  /* ---------- rest timer ---------- */
-  const restState = { left: 0, total: 0, iv: null, hideTo: null };
-  function restDefault() { return (state.settings && state.settings.restSeconds) || 90; }
-  function ensureRestBar() { let b = $("#restbar"); if (!b) { b = document.createElement("div"); b.id = "restbar"; document.body.appendChild(b); } return b; }
-  function startRest(sec) {
-    sec = sec || restDefault();
-    clearInterval(restState.iv); clearTimeout(restState.hideTo);
-    restState.total = sec; restState.left = sec; renderRestBar();
-    restState.iv = setInterval(() => {
-      restState.left--;
-      if (restState.left <= 0) { clearInterval(restState.iv); restState.iv = null; restBeep(); if (navigator.vibrate) navigator.vibrate([180, 90, 180]); }
-      renderRestBar();
-    }, 1000);
-  }
-  function renderRestBar() {
-    const b = ensureRestBar(), done = restState.left <= 0;
-    const l = Math.max(0, restState.left), m = Math.floor(l / 60), s = l % 60;
-    const pct = restState.total ? l / restState.total * 100 : 0;
-    b.className = "restbar show" + (done ? " done" : "");
-    b.innerHTML = `<div class="rb-prog" style="width:${pct}%"></div>
-      <div class="rb-main">
-        <span class="rb-ic">${svg(done ? ICONS.check : ICONS.timer)}</span>
-        <span class="rb-time">${done ? "Rest done — go" : m + ":" + String(s).padStart(2, "0")}</span>
-        <div class="rb-presets">${[60, 90, 120].map(x => `<button class="rb-p${restState.total === x ? " on" : ""}" onclick="GD.setRest(${x})">${x}</button>`).join("")}</div>
-        <button class="rb-x" aria-label="Dismiss timer" onclick="GD.stopRest()">${svg(ICONS.plus)}</button>
-      </div>`;
-    if (done) { clearTimeout(restState.hideTo); restState.hideTo = setTimeout(() => GD.stopRest(), 4000); }
-  }
-  function restBeep() {
-    try {
-      const a = new (window.AudioContext || window.webkitAudioContext)();
-      const o = a.createOscillator(), g = a.createGain();
-      o.connect(g); g.connect(a.destination); o.type = "sine"; o.frequency.value = 880;
-      g.gain.setValueAtTime(0.0001, a.currentTime); g.gain.exponentialRampToValueAtTime(0.3, a.currentTime + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + 0.5);
-      o.start(); o.stop(a.currentTime + 0.55);
-    } catch (e) {}
-  }
 
   /* ---------- mini progress chart ---------- */
   function chartHTML(h) {
@@ -1307,8 +1185,8 @@
       }
     }
     if (r.workout && hour === 18 && r._last.workoutDay !== today) {
-      const s = dayStatus(today).status;
-      if (s !== "done" && s !== "rest") notify("Training time", "Your " + activeSched()[getLog(today).dayKey].focus + " session is waiting.");
+      const { status, day } = dayStatus(today);
+      if (status !== "done" && !day.rest) notify("Training time", "Your " + day.focus + " session is waiting.");
       r._last.workoutDay = today; save();
     }
     if (r.macros && hour === 20 && r._last.macrosDay !== today) {
@@ -1339,6 +1217,7 @@
   document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => GD.go(b.dataset.tab)));
   document.addEventListener("keydown", e => { if (e.key === "Escape") GD.closeModal(); });
 
+  initializeState();
   applyTheme();
   initReminders();
   render();

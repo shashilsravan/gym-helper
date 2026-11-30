@@ -1,10 +1,11 @@
 /* Gym Diary service worker — offline app shell, network-first for navigations. */
-const CACHE = "gymdiary-v1";
+const CACHE = "gymdiary-v4";
 const CORE = [
   "./",
   "index.html",
   "styles.css",
   "data.js",
+  "legacy-templates.js",
   "templates.js",
   "exercise-meta.js",
   "app.js",
@@ -21,7 +22,7 @@ self.addEventListener("install", e => {
 
 self.addEventListener("activate", e => {
   e.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith("gymdiary-") && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
