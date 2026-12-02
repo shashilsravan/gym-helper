@@ -1,5 +1,5 @@
 /* Gym Diary service worker — offline app shell, network-first for navigations. */
-const CACHE = "gymdiary-v8";
+const CACHE = "gymdiary-v9";
 const CORE = [
   "./",
   "index.html",
@@ -9,6 +9,8 @@ const CORE = [
   "templates-v2.js",
   "templates-v3.js",
   "templates-v4.js",
+  "templates-v5.js",
+  "athletic-program.js",
   "templates.js",
   "exercise-meta.js",
   "app.js",

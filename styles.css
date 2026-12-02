@@ -502,3 +502,15 @@ button:focus-visible,input:focus-visible,select:focus-visible,.datefield:focus-w
 .week-workout{font-size:14px;font-weight:650}
 .progression-card summary{font-size:14px;font-weight:650;cursor:pointer}
 .progression-card p{margin:10px 0 0;color:var(--label2);font-size:13px;line-height:1.55}
+
+/* Athletic program */
+.workout-phase{margin:0 4px 8px}
+.program-card h3{margin:0 0 5px;font-size:18px}
+.program-card p{margin:5px 0 12px;line-height:1.45}
+.program-targets,.program-volume{margin:10px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}
+.program-targets div,.program-volume div{display:flex;align-items:baseline;justify-content:space-between;gap:4px;padding:6px 0;border-bottom:1px solid var(--hair)}
+.program-targets dt,.program-volume dt{color:var(--label2);font-size:12px}
+.program-targets dd,.program-volume dd{margin:0;font-size:13px;font-weight:650;white-space:nowrap}
+.program-field{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:7px 0;font-size:14px}
+.program-field input,.program-field select{max-width:62%;padding:8px;color:var(--label);background:var(--elev2);border:1px solid var(--hair);border-radius:8px;font-size:16px}
+.program-deload{display:flex;gap:7px;align-items:center;padding-top:7px;font-size:14px}

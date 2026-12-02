@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   const KEY = "gymdiary_v1";
-  const scheduleVersionFor = goal => goal === "athletic" ? 5 : 4;
+  const scheduleVersionFor = goal => goal === "athletic" ? 6 : 4;
   const $ = (s, r = document) => r.querySelector(s);
 
   /* ---------- inline SVG icons (no emojis) ---------- */
@@ -89,18 +89,17 @@
     if (!state.profile && Object.keys(state.logs).length) {
       state.profile = { goal: "athletic", heightCm: null, startDate: Object.keys(state.logs).sort()[0] };
     }
-    let changed = false;
+    let changed = state.profile?.goal === "athletic" && !state.profile.athleticProgram;
+    if (changed) ensureAthleticProgram();
     for (const [date, log] of Object.entries(state.logs)) {
       if ((log.scheduleVersion || 1) >= scheduleVersionFor(log.goal || "athletic")) continue;
-      const isToday = date === todayKey();
-      const hasCurrentPlan = log.savedWorkouts?.some(workout => isCurrentWorkout(workout));
-      if (isToday && !hasCurrentPlan) {
-        openCurrentWorkout(log, date);
-        changed = true;
-      } else if (!log.savedWorkouts?.length && !hasWorkoutEntries(log)) {
-        useCurrentSchedule(log, date, log.goal || curGoal());
-        changed = true;
-      }
+      // Each recorded set belongs to its original exercise slots, including today's sets.
+      if (log.savedWorkouts?.length || hasWorkoutEntries(log)) continue;
+      const goal = date === todayKey() ? curGoal() : log.goal || curGoal();
+      const dayKey = log.dayKey;
+      useCurrentSchedule(log, date, goal);
+      if (schedFor(log)[dayKey]) log.dayKey = dayKey;
+      changed = true;
     }
     if (state.settings && Object.hasOwn(state.settings, "restSeconds")) {
       delete state.settings.restSeconds;
@@ -113,12 +112,18 @@
   /* ---------- goal / templates ---------- */
   function curGoal() { return (state.profile && state.profile.goal) || "athletic"; }
   function tmpl(g) { return window.TEMPLATES[g] || window.TEMPLATES.athletic; }
-  function schedFor(log) {
+  function schedFor(log, date = todayKey()) {
     if (log && (log.scheduleVersion || 1) === 1) return window.LEGACY_SCHEDULES[log.goal] || window.LEGACY_SCHEDULES.athletic;
     if (log?.scheduleVersion === 2) return (window.TEMPLATES_V2[log.goal] || window.TEMPLATES_V2.athletic).schedule;
     if (log?.scheduleVersion === 3) return (window.TEMPLATES_V3[log.goal] || window.TEMPLATES_V3.athletic).schedule;
     if (log?.scheduleVersion === 4) return (window.TEMPLATES_V4[log.goal] || window.TEMPLATES_V4.athletic).schedule;
-    return tmpl(log?.goal || curGoal()).schedule;
+    if (log?.scheduleVersion === 5) return (window.TEMPLATES_V5[log.goal] || window.TEMPLATES_V5.athletic).schedule;
+    const goal = log?.goal || curGoal();
+    if (goal === "athletic") {
+      const program = log?.program || athleticProgramAt(date);
+      return window.ATHLETIC_PROGRAM.schedule(program.week, program.six, program.deload);
+    }
+    return tmpl(goal).schedule;
   }
   function plannedMinutes(day) {
     return day.sections.reduce((minutes, section) => minutes + (section.minutes || 0), 0);
@@ -150,6 +155,22 @@
   const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
   const MONTHS_FULL = ["January","February","March","April","May","June","July","August","September","October","November","December"];
   const DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+  const validDateKey = key => typeof key === "string" && /^\d{4}-\d{2}-\d{2}$/.test(key) && fmt(parseKey(key)) === key;
+
+  function ensureAthleticProgram() {
+    return (state.profile.athleticProgram ||= { start: todayKey(), six: false });
+  }
+  function athleticProgramAt(date) {
+    const settings = state.profile?.athleticProgram;
+    const utcDay = key => {
+      const [year, month, day] = key.split("-").map(Number);
+      return Date.UTC(year, month - 1, day);
+    };
+    const start = validDateKey(settings?.start) ? settings.start : todayKey();
+    const elapsed = (utcDay(date) - utcDay(start)) / 86400000;
+    const week = Math.max(1, Math.min(26, 1 + Math.floor(elapsed / 7)));
+    return { week, six: week >= 9 && !!settings?.six, deload: settings?.deloadWeek === week };
+  }
 
   /* ---------- theme ---------- */
   function applyTheme() {
@@ -169,6 +190,8 @@
   function useCurrentSchedule(log, date, goal) {
     log.goal = goal;
     log.scheduleVersion = scheduleVersionFor(goal);
+    if (goal === "athletic") log.program = athleticProgramAt(date);
+    else delete log.program;
     log.dayKey = WEEKDAY_DEFAULT[parseKey(date).getDay()];
     log.progress = {};
   }
@@ -180,16 +203,20 @@
       Object.values(p.minutes || {}).some(Boolean)
     );
   }
-  function isCurrentWorkout(workout) {
-    return workout.scheduleVersion === scheduleVersionFor(workout.goal) && workout.goal === curGoal();
+  function isCurrentWorkout(workout, date) {
+    if (workout.scheduleVersion !== scheduleVersionFor(workout.goal) || workout.goal !== curGoal()) return false;
+    if (workout.goal !== "athletic") return true;
+    const current = athleticProgramAt(date);
+    return workout.program?.week === current.week && workout.program.six === current.six &&
+      workout.program.deload === current.deload;
   }
   function workoutsFor(log) {
     return [log, ...(log.savedWorkouts || [])];
   }
   function saveWorkoutVariant(log) {
     // Set IDs are local to a particular version of a routine.
-    const { dayKey, goal, scheduleVersion, progress } = log;
-    (log.savedWorkouts ||= []).push({ dayKey, goal, scheduleVersion, progress });
+    const { dayKey, goal, scheduleVersion, program, progress } = log;
+    (log.savedWorkouts ||= []).push({ dayKey, goal, scheduleVersion, program, progress });
   }
   function switchWorkout(log, index) {
     const next = log.savedWorkouts?.[index];
@@ -199,10 +226,12 @@
     log.dayKey = next.dayKey;
     log.goal = next.goal || "athletic";
     log.scheduleVersion = next.scheduleVersion || 1;
+    if (next.program) log.program = next.program;
+    else delete log.program;
     log.progress = next.progress || {};
   }
   function openCurrentWorkout(log, date) {
-    const current = log.savedWorkouts?.findIndex(workout => isCurrentWorkout(workout));
+    const current = log.savedWorkouts?.findIndex(workout => isCurrentWorkout(workout, date));
     if (current >= 0) {
       switchWorkout(log, current);
       return;
@@ -225,6 +254,12 @@
     if (!l.progress) l.progress = {};
     if (!l.nutrition) l.nutrition = {};
     if (!l.goal) l.goal = "athletic";
+    if (l.goal === "athletic" && curGoal() === l.goal && !l.savedWorkouts?.length &&
+        !hasWorkoutEntries(l) && !isCurrentWorkout(l, date)) {
+      const key = l.dayKey;
+      useCurrentSchedule(l, date, l.goal);
+      if (schedFor(l)[key]) l.dayKey = key;
+    }
     return l;
   }
   function prog(date) {
@@ -257,15 +292,18 @@
     if (L) return L.filter(s => s && s.done).length;
     return p?.sets?.[id] || 0;   // legacy data
   }
-  function loadsFor(p, id, n) {
-    if (!p.loads) p.loads = {};
-    if (!p.loads[id]) {
-      p.loads[id] = [];
-      const legacy = (p.sets && p.sets[id]) || 0;     // migrate old set-count
-      for (let i = 0; i < n; i++) p.loads[id].push({ w: "", reps: "", done: i < legacy });
-    }
-    while (p.loads[id].length < n) p.loads[id].push({ w: "", reps: "", done: false });
-    return p.loads[id];
+  function loadsFor(p, id, count) {
+    const saved = p.loads?.[id];
+    const legacyDone = saved ? 0 : p.sets?.[id] || 0;
+    return Array.from({ length: Math.max(count, saved?.length || 0) }, (_, index) =>
+      saved?.[index] || { w: "", reps: "", done: index < legacyDone });
+  }
+  function editableSet(id, index) {
+    const progress = prog(selectedDate);
+    const { it } = currentItem(id);
+    const rows = loadsFor(progress, id, it.sets);
+    (progress.loads ||= {})[id] = rows;
+    return rows[index];
   }
   function itemDone(p, entry) {
     const { id, it } = entry;
@@ -324,7 +362,7 @@
     const l = preferLogged ? loggedWorkout(state.logs[date]) : state.logs[date];
     const wd = parseKey(date).getDay();
     const dk = l ? l.dayKey : WEEKDAY_DEFAULT[wd];
-    const day = schedFor(l)[dk];
+    const day = schedFor(l, date)[dk];
     const p = (l && l.progress && l.progress[dk]) || { sets: {}, done: {} };
     const items = trackableItems(day, p);
     let done = 0, mainDone = 0, mainTotal = 0;
@@ -348,7 +386,7 @@
     if (day.rest) status = setsD > 0 ? "rest" : "none";
     else if (ratio >= 0.8 && (mainTotal === 0 || mainDone >= 1)) status = "done";
     else if (setsD > 0) status = "part";
-    else status = isPast(date) ? "miss" : "none";
+    else status = isPast(date) && !day.optional ? "miss" : "none";
     return { dk, day, status, done, total: items.length, ratio, mainDone, mainTotal, setsD, setsT };
   }
   function isPast(date) { return parseKey(date) < parseKey(todayKey()); }
@@ -360,7 +398,7 @@
       const k = fmt(cur);
       const { day, status } = dayStatus(k, true);
       if (status === "done" || status === "part") n++;
-      else if (day.rest) { /* rest days bridge */ }
+      else if (day.rest || day.optional) { /* recovery days bridge */ }
       else if (i === 0) { /* today is still in progress */ }
       else break;
       cur.setDate(cur.getDate() - 1);
@@ -470,7 +508,7 @@
   }
   function viewToday() {
     const date = selectedDate, log = getLog(date);
-    const schedule = schedFor(log), day = schedule[log.dayKey], p = prog(date);
+    const schedule = schedFor(log), day = schedule[log.dayKey], p = log.progress[log.dayKey] || {};
     const bodyWeight = bodyWeightFor(date);
 
     const opts = Object.keys(schedule).map(key => {
@@ -484,7 +522,8 @@
         <select aria-label="Choose workout split" onchange="GD.pickDay(this.value)">${opts}</select>
         <span class="splitselect-chev">${svg(ICONS.chevD)}</span>
       </div>
-      ${workoutSwitcher(log)}
+      ${log.program ? `<p class="muted small workout-phase">Week ${log.program.week} · ${log.program.deload ? "Deload" : window.ATHLETIC_PROGRAM.phaseFor(log.program.week).rir + " reps in reserve"}</p>` : ""}
+      ${workoutSwitcher(log, date)}
       <div id="daySummary" class="day-summary" aria-live="polite">${daySummary(date, log, bodyWeight)}</div>
     </div>`;
 
@@ -500,8 +539,8 @@
     return html;
   }
 
-  function workoutSwitcher(log) {
-    if (!isCurrentWorkout(log)) {
+  function workoutSwitcher(log, date) {
+    if (!isCurrentWorkout(log, date)) {
       return `<div class="workout-switch"><span>Viewing a saved workout</span>
         <button class="text-action" onclick="GD.openCurrentWorkout()">Use current plan</button></div>`;
     }
@@ -671,6 +710,7 @@
         <div class="ex-meta">
           <h3 class="ex-name">${it.name}</h3>
           <div class="ex-tags">${exerciseTags(it, p, id)}</div>
+          ${it.rest ? `<div class="ex-note">Rest ${it.rest} between sets</div>` : ""}
           ${it.note ? `<div class="ex-note">${it.note}</div>` : ""}
         </div>
       </div>
@@ -864,9 +904,46 @@
   }
 
   /* ---------- PLAN ---------- */
+  function athleticPlanCard(date, schedule) {
+    const program = athleticProgramAt(date);
+    const plan = window.ATHLETIC_PROGRAM;
+    const phase = plan.phaseFor(program.week);
+    const storedStart = state.profile.athleticProgram?.start;
+    const start = validDateKey(storedStart) ? storedStart : date;
+    const volume = Object.entries(plan.volume(schedule));
+    return `<div class="section-h"><h2>26-week program</h2><span class="meta">Month ${phase.month}</span></div>
+      <div class="card program-card">
+        <h3>Week ${program.week} of 26</h3>
+        <p class="muted small">${phase.objective}</p>
+        <dl class="program-targets">
+          <div><dt>Cardio per week</dt><dd>${phase.cardio} min</dd></div>
+          <div><dt>Daily steps</dt><dd>${phase.steps.toLocaleString()}</dd></div>
+          <div><dt>Reps in reserve</dt><dd>${program.deload ? "4+" : phase.rir}</dd></div>
+        </dl>
+        <label class="program-field">Program start <input type="date" value="${start}" max="${date}" onchange="GD.setProgramStart(this.value)"></label>
+        <label class="program-field">Lifting split
+          <select aria-label="Athletic lifting split" onchange="GD.setProgramSplit(this.value==='six')"${program.week < 9 ? " disabled" : ""}>
+            <option value="five"${program.six ? "" : " selected"}>Five days</option>
+            <option value="six"${program.six ? " selected" : ""}>Six days</option>
+          </select>
+        </label>
+        ${program.week < 9 ? '<p class="muted small">The six-day option unlocks in week 9.</p>' : ""}
+        <label class="program-deload"><input type="checkbox" onchange="GD.setProgramDeload(this.checked)"${program.deload ? " checked" : ""}> Deload this week</label>
+      </div>
+      <details class="card progression-card">
+        <summary>Cardio, recovery, and weekly sets</summary>
+        <p>Walk or cycle at a pace you can talk at. Lift first on combined days. If you start midweek, choose Push as your first session or take a 10-minute brisk walk after that day’s workout. Use separate brisk walks to reach the weekly target.</p>
+        <p>If performance drops across two comparable sessions, or soreness or sleep worsens, stay on five days and consider a deload. Use about half the sets and keep four or more reps in reserve for a week.</p>
+        ${phase.month >= 4 ? '<p>Optional: try controlled intervals in place of one cardio block, or add one short skill drill when fresh. Choose carries, assisted pull-ups, push-ups, skipping, mobility, or two sets of three low jumps with soft landings.</p>' : ""}
+        <p>Planned working sets by main muscle group. Pressing and pulling also train the arms.</p>
+        <dl class="program-volume">${volume.map(([group, sets]) => `<div><dt>${group}</dt><dd>${sets}</dd></div>`).join("")}</dl>
+      </details>`;
+  }
+
   function viewPlan() {
-    const TP = tmpl(curGoal());
-    const maxMinutes = Math.max(...Object.values(TP.schedule).map(plannedMinutes));
+    const TP = tmpl(curGoal()), athletic = curGoal() === "athletic";
+    const date = todayKey(), schedule = schedFor(null, date);
+    const maxMinutes = Math.max(...Object.values(schedule).map(plannedMinutes));
     let html = `<div class="hero" style="--cat:var(--purple)">
       <div class="hero-top">
         <div class="hero-l">
@@ -901,9 +978,11 @@
       ${weightTrendHTML()}
     </div>`;
 
+    if (athletic) html += athleticPlanCard(date, schedule);
+
     html += `<div class="section-h"><h2>Weekly schedule</h2><span class="meta">${maxMinutes} min max</span></div>
       <div class="card week-card">
-        <ol class="week-list">${Object.values(TP.schedule).map(day => `<li>
+        <ol class="week-list">${Object.values(schedule).map(day => `<li>
           <span class="week-day">${day.label.slice(0, 3)}</span>
           <span class="week-workout">${day.focus}</span>
           <span class="week-duration">${day.rest ? "Off" : plannedMinutes(day) + " min"}</span>
@@ -912,7 +991,7 @@
       <details class="card progression-card">
         <summary>How to progress</summary>
         <p>${TP.progression}</p>
-        <p>Rest 90–120 seconds on the main lifts and 60–90 seconds on the smaller movements. When every set reaches the top of its rep range with two clean reps left, add the smallest available weight. For holds, build toward the top of the time range.</p>
+        <p>${athletic ? "Rest 2–3 minutes on compound lifts and 1–2 minutes on isolation work. When every set hits the top of its rep range at the prescribed reps in reserve, add the smallest available weight." : "Rest 90–120 seconds on main lifts and 60–90 seconds on smaller movements. At the top of the rep range with two clean reps left, add the smallest available weight."} For holds, build toward the top of the time range.</p>
         <p>Warm-up, rests, and transitions count toward the session. Keep any shared machine or station to 15–20 minutes. If the block runs out, skip the last accessory set and move on.</p>
       </details>`;
 
@@ -979,6 +1058,24 @@
       calMonth = d; render();
     },
     setTheme(pref) { localStorage.setItem("gymdiary_theme", pref); applyTheme(); render(); },
+    setProgramStart(value) {
+      if (!validDateKey(value) || value > todayKey()) { render(); return; }
+      const plan = ensureAthleticProgram();
+      plan.start = value;
+      delete plan.deloadWeek;
+      save(); render();
+    },
+    setProgramSplit(six) {
+      if (athleticProgramAt(todayKey()).week < 9) return;
+      ensureAthleticProgram().six = six;
+      save(); render();
+    },
+    setProgramDeload(enabled) {
+      const plan = ensureAthleticProgram();
+      if (enabled) plan.deloadWeek = athleticProgramAt(todayKey()).week;
+      else delete plan.deloadWeek;
+      save(); render();
+    },
     pickGoal(k) { onbGoal = k; render(); },
     onb(f, v) { if (f === "h") onbH = v; else onbW = v; },
     finishOnboarding() {
@@ -986,12 +1083,14 @@
       const w = parseFloat(($("#onbWeight") || {}).value || onbW);
       if (!onbGoal) { toast("Pick a goal first"); return; }
       state.profile = { goal: onbGoal, heightCm: positive(h) || null, startDate: todayKey() };
+      if (onbGoal === "athletic") ensureAthleticProgram();
       if (positive(w)) state.weights[todayKey()] = w;
       save(); render(); toTop();
     },
     setGoal(k) {
       if (!state.profile) return;
       state.profile.goal = k;
+      if (k === "athletic") ensureAthleticProgram();
       const date = todayKey(), log = state.logs[date];
       if (log && !hasWorkoutEntries(log) && log.goal !== k) useCurrentSchedule(log, date, k);
       save(); render();
@@ -1045,14 +1144,14 @@
     },
     edit(date) { selectedDate = date; tab = "today"; render(); toTop(); },
     logSet(id, index, field, val) {
-      const cell = prog(selectedDate).loads[id][index];
+      const cell = editableSet(id, index);
       cell[field] = val === "" ? "" : positive(val);
       if (field === "reps") cell.done = cell.reps > 0;
       save();
       refreshWorkout(id);
     },
     toggleSet(id, index) {
-      const cell = prog(selectedDate).loads[id][index];
+      const cell = editableSet(id, index);
       cell.done = !cell.done;
       if (cell.done && !positive(cell.reps)) {
         const { it } = currentItem(id);
@@ -1278,7 +1377,7 @@
     }
     if (r.workout && hour === 18 && r._last.workoutDay !== today) {
       const { status, day } = dayStatus(today, true);
-      if (status !== "done" && !day.rest) notify("Training time", "Your " + day.focus + " session is waiting.");
+      if (status !== "done" && !day.rest && !day.optional) notify("Training time", "Your " + day.focus + " session is waiting.");
       r._last.workoutDay = today; save();
     }
     if (r.macros && hour === 20 && r._last.macrosDay !== today) {
