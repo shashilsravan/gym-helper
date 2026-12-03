@@ -174,16 +174,16 @@
 
   /* ---------- theme ---------- */
   function applyTheme() {
-    const pref = localStorage.getItem("gymdiary_theme") || "auto";
+    const pref = localStorage.getItem("gymdiary_theme") || "dark";
     const mode = pref === "auto"
       ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")
       : pref;
     document.documentElement.setAttribute("data-theme", mode);
-    const tc = mode === "light" ? "#eef2f6" : "#10151e";
+    const tc = mode === "light" ? "#f2f3f9" : "#0b0e17";
     const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", tc);
   }
   matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => {
-    if ((localStorage.getItem("gymdiary_theme") || "auto") === "auto") applyTheme();
+    if ((localStorage.getItem("gymdiary_theme") || "dark") === "auto") applyTheme();
   });
 
   /* ---------- log helpers ---------- */
@@ -406,6 +406,60 @@
     return n;
   }
 
+  /* ---------- workout activity and milestones ---------- */
+  function weekStart(date) {
+    const start = parseKey(date);
+    start.setDate(start.getDate() - (start.getDay() + 6) % 7);
+    return start;
+  }
+
+  function didTrain(log) {
+    if (!log) return false;
+    return workoutsFor(log).some(workout => {
+      const schedule = schedFor(workout);
+      return Object.entries(workout.progress || {}).some(([key, progress]) => {
+        const day = schedule[key];
+        if (!day || day.rest) return false;
+        return trackableItems(day, progress).some(({ id, it, sec }) =>
+          it.sets ? setsDone(progress, id) > 0 : sec.kind === "cardio" && !!progress.done?.[id]
+        );
+      });
+    });
+  }
+
+  function trainingLog() {
+    const days = new Set(), weeks = new Map();
+    let foodDays = 0;
+    const today = todayKey();
+    for (const [date, log] of Object.entries(state.logs)) {
+      if (!validDateKey(date) || date > today) continue;
+      if (["calories", "protein", "carbs", "fats"].some(k => positive(log.nutrition?.[k]))) foodDays++;
+      if (!didTrain(log)) continue;
+      days.add(date);
+      const monday = fmt(weekStart(date));
+      weeks.set(monday, (weeks.get(monday) || 0) + 1);
+    }
+    return { days, weeks, foodDays };
+  }
+
+  function milestones({ days, weeks, foodDays }) {
+    const bestWeek = Math.max(0, ...weeks.values());
+    return [
+      { name: "First session", goal: 1, value: days.size, unit: "training days", icon: "bolt" },
+      { name: "Five workouts", goal: 5, value: days.size, unit: "training days", icon: "today" },
+      { name: "Weekly rhythm", goal: 3, value: bestWeek, unit: "workouts in one week", icon: "flame" },
+      { name: "Nutrition habit", goal: 7, value: foodDays, unit: "days with food logged", icon: "nutrition" },
+      { name: "Ten workouts", goal: 10, value: days.size, unit: "training days", icon: "trophy" },
+      { name: "Twenty-five workouts", goal: 25, value: days.size, unit: "training days", icon: "trophy" }
+    ];
+  }
+
+  function milestoneProgress({ value, goal }) {
+    const earned = Math.min(value, goal);
+    return `<div class="milestone-track" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${earned}">
+      <i style="width:${(earned / goal) * 100}%"></i></div>`;
+  }
+
   /* ===========================================================
      RENDER
      =========================================================== */
@@ -451,6 +505,7 @@
       else button.removeAttribute("aria-current");
     });
     const v = $("#view");
+    v.dataset.screen = tab;
     if (tab === "today") v.innerHTML = viewToday();
     else if (tab === "macros") v.innerHTML = viewMacros();
     else if (tab === "history") v.innerHTML = viewHistory();
@@ -515,8 +570,12 @@
       const option = schedule[key];
       return `<option value="${key}"${key === log.dayKey ? " selected" : ""}>${option.label} · ${option.focus}</option>`;
     }).join("");
-    let html = dateBarHTML() + `<div class="today-overview">
-      <div id="workoutHero">${heroCard(day, dayStatus(date))}</div>
+    const st = dayStatus(date);
+    let html = dateBarHTML() + `<div class="home-layout">
+      <div id="homeOverview" class="home-overview">${homeOverview(date, log, st, bodyWeight)}</div>
+      <section class="workout-column" aria-label="Workout log">
+      <div class="today-overview">
+      <div id="workoutHero">${heroCard(day, st)}</div>
       <div class="splitselect">
         <span class="splitselect-ic">${svg(ICONS.today)}</span>
         <select aria-label="Choose workout split" onchange="GD.pickDay(this.value)">${opts}</select>
@@ -524,7 +583,6 @@
       </div>
       ${log.program ? `<p class="muted small workout-phase">Week ${log.program.week} · ${log.program.deload ? "Deload" : window.ATHLETIC_PROGRAM.phaseFor(log.program.week).rir + " reps in reserve"}</p>` : ""}
       ${workoutSwitcher(log, date)}
-      <div id="daySummary" class="day-summary" aria-live="polite">${daySummary(date, log, bodyWeight)}</div>
     </div>`;
 
     const items = trackableItems(day, p);
@@ -536,7 +594,7 @@
       }
       html += exCard(sec, id, it, p, bodyWeight);
     }
-    return html;
+    return html + "</section></div>";
   }
 
   function workoutSwitcher(log, date) {
@@ -546,7 +604,9 @@
     }
     const options = (log.savedWorkouts || []).map((workout, index) => {
       const day = schedFor(workout)[workout.dayKey];
-      return `<button class="text-action" onclick="GD.openSavedWorkout(${index})">View saved ${day.label} workout</button>`;
+      const program = workout.program;
+      const phase = program ? ` · Week ${program.week}${program.deload ? " deload" : ""}` : "";
+      return `<button class="text-action" onclick="GD.openSavedWorkout(${index})">Saved: ${day.focus}${phase}</button>`;
     });
     return options.length ? `<div class="workout-switch">${options.join("")}</div>` : "";
   }
@@ -582,7 +642,8 @@
     return kcal || null;
   }
 
-  function daySummary(date, log, bodyWeight) {
+  function dayEnergy(log, bodyWeight) {
+    if (!bodyWeight) return 0;
     let energy = 0;
     for (const workout of workoutsFor(log)) {
       const schedule = schedFor(workout);
@@ -594,18 +655,100 @@
         }
       }
     }
-    const macros = macroSummary(log.nutrition);
-    return `<section class="card summary-card energy-card">
-      <h2>${svg(ICONS.flame, true)} Active calories</h2>
-      <strong class="summary-number">${kcalLabel(energy || null)}</strong>
-      <p>${!bodyWeight ? "Add body weight to estimate." : energy ? "Est. for this day · excludes rest" : "Log reps or minutes to estimate."}</p>
-      ${!bodyWeight ? `<button class="text-action" onclick="GD.logWeight(true)">Add body weight</button>` : `<button class="text-action" onclick="GD.energyInfo()">How it’s estimated</button>`}
+    return energy;
+  }
+
+  function weeklyActivity(date, activity) {
+    const monday = weekStart(date), key = fmt(monday);
+    const count = activity.weeks.get(key) || 0;
+    const letters = ["M", "T", "W", "T", "F", "S", "S"];
+    const cells = letters.map((label, i) => {
+      const d = new Date(monday);
+      d.setDate(d.getDate() + i);
+      const k = fmt(d);
+      const logged = activity.days.has(k);
+      const name = `${DOW[d.getDay()]}, ${shortD(k)} · ${logged ? "Workout logged" : "No workout logged"}`;
+      return `<button class="activity-day${logged ? " trained" : ""}"${k === date ? ' aria-current="date"' : ""}${k > todayKey() ? " disabled" : ""}
+        aria-label="${name}" onclick="GD.setDate('${k}')"><span>${label}</span><i>${logged ? svg(ICONS.check) : ""}</i></button>`;
+    });
+    return `<section class="card activity-card">
+      <div class="dash-card-head"><h2>Weekly activity</h2><strong>${count} ${count === 1 ? "day" : "days"}</strong></div>
+      <div class="activity-week">${cells.join("")}</div>
+    </section>`;
+  }
+
+  function dashboardRing(pct, value, label, detail, tone, action) {
+    return `<button class="overview-metric ${tone}" onclick="${action}">
+      ${ringSVG(pct, { size: 98, sw: 7, color: "var(--metric-color)", center: `<b class="summary-number">${value}</b>` })}
+      <strong>${label}</strong><small>${detail}</small>
+    </button>`;
+  }
+
+  function homeOverview(date, log, st, bodyWeight) {
+    const activity = trainingLog();
+    const goals = milestones(activity);
+    const next = goals.find(goal => goal.value < goal.goal);
+    const nutrition = macroSummary(log.nutrition);
+    const energy = dayEnergy(log, bodyWeight);
+    const pct = Math.round(st.ratio * 100);
+    return `<section class="card overview-card" aria-label="Daily overview">
+      <div class="dash-card-head"><h2>Daily overview</h2></div>
+      <div class="overview-metrics">
+        ${dashboardRing(pct, st.day.rest ? "—" : pct + "%", "Training", st.day.rest ? "Rest day" : `${st.setsD}/${st.setsT} logged`, "training-card", "GD.focusWorkout()")}
+        ${dashboardRing(nutrition.pct, nutrition.count ? nutrition.pct + "%" : "—", "Nutrition",
+          nutrition.count ? `${nutrition.met}/${nutrition.count} targets met` : "Set daily targets",
+          "nutrition-card", nutrition.count ? "GD.go('macros')" : "GD.go('plan')")}
+      </div>
+      <div class="energy-card">
+        <span class="overview-energy-icon">${svg(ICONS.flame, true)}</span>
+        <div><h3>Active calories</h3><p>${bodyWeight ? "Workout estimate" : "Add body weight to estimate"}</p></div>
+        <strong class="summary-number">${kcalLabel(energy || null)}</strong>
+        <button class="energy-info" aria-label="${bodyWeight ? "How active calories are estimated" : "Add body weight"}"
+          onclick="${bodyWeight ? "GD.energyInfo()" : "GD.logWeight(true)"}">${svg(bodyWeight ? ICONS.chevR : ICONS.plus)}</button>
+      </div>
     </section>
-    <section class="card summary-card nutrition-card">
-      <h2>${svg(ICONS.nutrition)} Macro progress</h2>
-      <strong class="summary-number">${macros.count ? macros.pct + "%" : "—"}</strong>
-      <p>${macros.count ? `${macros.met}/${macros.count} targets met` : "Set your own daily targets."}</p>
-      <button class="text-action" onclick="GD.go('${macros.count ? "macros" : "plan"}')">${macros.count ? "Log intake" : "Set targets"}</button>
+    ${weeklyActivity(date, activity)}
+    <button class="card milestone-teaser" onclick="GD.showMilestones()">
+      <span class="milestone-icon">${svg(ICONS[next?.icon ?? "trophy"])}</span>
+      <span class="milestone-copy"><small>${next ? "Next milestone" : "Milestones"}</small>
+        <strong>${next?.name || "All milestones earned"}</strong>
+        ${next ? `<span>${next.value}/${next.goal} ${next.unit}</span>` : ""}
+      </span>
+      ${svg(ICONS.chevR)}
+    </button>`;
+  }
+
+  function trainingTrend(activity) {
+    const monday = weekStart(todayKey());
+    const weeks = Array.from({ length: 8 }, (_, i) => {
+      const d = new Date(monday);
+      d.setDate(d.getDate() - (7 - i) * 7);
+      const date = fmt(d);
+      return { date, count: activity.weeks.get(date) || 0 };
+    });
+    const cells = weeks.map(({ date, count }) => `<div class="trend-column" title="Week of ${shortD(date)}">
+      <strong>${count}</strong><span class="trend-track"><i style="height:${(count / 7) * 100}%"></i></span>
+      <small>${shortD(date)}</small></div>`);
+    return `<section class="card trend-card">
+      <div class="dash-card-head"><h2>Training trend</h2><small>Last 8 weeks</small></div>
+      <div class="trend-grid" aria-label="Training days per week">${cells.join("")}</div>
+    </section>`;
+  }
+
+  function milestoneHistory(activity) {
+    const goals = milestones(activity);
+    const count = goals.filter(goal => goal.value >= goal.goal).length;
+    return `<section class="milestone-section" id="milestones" tabindex="-1">
+      <div class="section-h"><h2>Milestones</h2><span class="meta">${count}/${goals.length} earned</span></div>
+      <div class="milestone-grid">${goals.map(goal => {
+        const earned = goal.value >= goal.goal;
+        return `<article class="card milestone-card${earned ? " earned" : ""}">
+          <div class="milestone-head"><span class="milestone-icon">${svg(ICONS[goal.icon])}</span>
+            ${earned ? '<span class="milestone-badge">Earned</span>' : ""}</div>
+          <h3>${goal.name}</h3><p>${Math.min(goal.value, goal.goal)}/${goal.goal} ${goal.unit}</p>
+          ${milestoneProgress(goal)}
+        </article>`;
+      }).join("")}</div>
     </section>`;
   }
 
@@ -633,7 +776,6 @@
         <div class="hero-ic">${svg(ICONS.moon)}</div></div>
         <div class="hero-pills"><span class="hpill">${day.secondary || "Rest"}</span></div></div>`;
     }
-    const pct = Math.round(st.ratio * 100);
     const focusTitle = day.focus.replace(/^.*?—\s*/, "").replace(/\s*,\s*/g, " · ");
     const pills = [];
     const liftingItems = st.mainTotal + day.sections.filter(s => s.kind === "core").reduce((count, s) => count + s.items.length, 0);
@@ -650,7 +792,7 @@
           <div class="hero-day">${day.label}</div>
           <h1>${focusTitle}</h1>
         </div>
-        ${ringSVG(pct, { size: 66, sw: 7, color: "var(--cat)", center: `<b>${pct}</b><i>%</i>` })}
+        <div class="hero-ic workout-hero-icon">${svg(ICONS.today)}</div>
       </div>
       <div class="hero-pills">${pills.map(p => `<span class="hpill">${p}</span>`).join("")}<span class="hpill hpill-stat">${st.setsD}/${st.setsT} logged</span></div>
     </div>`;
@@ -723,7 +865,7 @@
     const date = selectedDate, log = getLog(date), p = prog(date);
     const st = dayStatus(date), bodyWeight = bodyWeightFor(date), { it, sec } = currentItem(id);
     $("#workoutHero").innerHTML = heroCard(st.day, st);
-    $("#daySummary").innerHTML = daySummary(date, log, bodyWeight);
+    $("#homeOverview").innerHTML = homeOverview(date, log, st, bodyWeight);
     $("#streakCount").textContent = computeStreak();
     const card = $(`[data-exercise="${id}"]`);
     card.classList.toggle("done", itemDone(p, { it, id }));
@@ -830,13 +972,12 @@
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     const startOffset = (new Date(year, month, 1).getDay() + 6) % 7; // Monday-first
 
-    // monthly stats
+    const activity = trainingLog();
     let trained = 0, macroDays = 0;
     for (let d = 1; d <= daysInMonth; d++) {
       const date = fmt(new Date(year, month, d));
       if (parseKey(date) > parseKey(todayKey())) break;
-      const s = dayStatus(date, true).status;
-      if (s === "done" || s === "part") trained++;
+      if (activity.days.has(date)) trained++;
       const log = state.logs[date];
       if (log && log.nutrition && +log.nutrition.calories > 0) macroDays++;
     }
@@ -848,8 +989,8 @@
       <div class="stat"><div class="n">${macroDays}</div><div class="l">Macros logged</div></div>
     </div>`;
 
-    // month navigator
-    html += `<div class="month-nav">
+    html += trainingTrend(activity);
+    html += `<div class="section-h"><h2>Activity calendar</h2></div><div class="month-nav">
       <button aria-label="Previous month" onclick="GD.shiftMonth(-1)">${svg(ICONS.chevL)}</button>
       <div class="month-title">${MONTHS_FULL[month]} ${year}</div>
       <button aria-label="Next month"${isCurMonth ? " disabled" : ""} onclick="GD.shiftMonth(1)">${svg(ICONS.chevR)}</button>
@@ -900,7 +1041,7 @@
       });
       html += `</div>`;
     }
-    return html;
+    return html + milestoneHistory(activity);
   }
 
   /* ---------- PLAN ---------- */
@@ -1028,7 +1169,7 @@
     <p class="muted small" style="margin:-2px 6px 16px;line-height:1.5">Add the app to your Home Screen and allow notifications. Reminders fire while the app is open — iOS can't run them in the background without a server.</p>`;
 
     // appearance
-    const theme = localStorage.getItem("gymdiary_theme") || "auto";
+    const theme = localStorage.getItem("gymdiary_theme") || "dark";
     html += `<div class="section-h"><h2>Appearance</h2></div>
       <div class="segmented">${["auto", "light", "dark"].map(o =>
         `<button class="seg${theme === o ? " on" : ""}" onclick="GD.setTheme('${o}')">${o[0].toUpperCase() + o.slice(1)}</button>`).join("")}</div>`;
@@ -1049,6 +1190,16 @@
   }
   /* ---------- actions ---------- */
   const GD = {
+    focusWorkout() {
+      $("#workoutHero").scrollIntoView({ block: "start" });
+      $("#workoutHero h1").setAttribute("tabindex", "-1");
+      $("#workoutHero h1").focus({ preventScroll: true });
+    },
+    showMilestones() {
+      GD.go("history");
+      $("#milestones").scrollIntoView({ block: "start" });
+      $("#milestones").focus({ preventScroll: true });
+    },
     go(t) { tab = t; render(); toTop(); },
     gotoToday() { selectedDate = todayKey(); render(); toTop(); },
     shiftMonth(delta) {

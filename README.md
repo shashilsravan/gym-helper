@@ -2,9 +2,9 @@
 
 A mobile-first workout and nutrition diary. It runs as a static site without accounts, a backend, or a build step.
 
-- **Today** — choose a workout and date, log sets or timed activity, and see workout progress, macro progress, and estimated active calories for the day.
+- **Home** — see training and macro progress, estimated active calories, and weekly activity. Choose a workout and date to log sets or timed activity.
 - **Macros** — log calories, protein, carbs, fat, and water. Each configured target shows progress up to its goal and flags intake above an optional upper limit.
-- **History** — view workout and nutrition progress by day and monthly intake averages.
+- **History** — view the activity calendar, eight weeks of training trends, monthly nutrition averages, and milestones earned from your workout and nutrition logs.
 - **Plan** — compare the weekly schedule for your goal, see how to progress, set your own daily targets, log body weight, and export or import your data.
 
 ## Workout schedules
